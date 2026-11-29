@@ -170,7 +170,12 @@ const PLAYER_STYLE = `
 .pill{flex:none;height:28px;padding:0 12px;border-radius:999px;border:1px solid rgba(var(--mmp-fg-rgb),.25);background:none;color:inherit;font:inherit;font-size:12px;font-weight:600;cursor:pointer;letter-spacing:.04em}
 .pill.on{background:var(--mmp-accent);color:var(--mmp-on-accent);border-color:var(--mmp-fg)}
 .preset{flex:none;display:flex;align-items:center;gap:2px;background:rgba(var(--mmp-fg-rgb),.1);border-radius:999px;padding:0 2px}
-.pname{min-width:120px;text-align:center;font-size:13px;font-weight:600;white-space:nowrap}
+.pname{text-align:center;font-size:13px;font-weight:600;white-space:nowrap}
+/* all possible labels share one grid cell; only the current one is visible, so the control is
+   always as wide as its longest label and never jumps */
+.stack{display:inline-grid;justify-items:center}
+.stack>span{grid-area:1/1;visibility:hidden;white-space:nowrap}
+.stack>span.on{visibility:visible}
 .eq-status{font-size:12px;opacity:.65;margin-left:auto;padding-right:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eq-bands{position:relative;display:flex;justify-content:space-between;gap:2px;flex:1;min-height:0;border-radius:12px;background:rgba(0,0,0,.18);padding:2px 4px}
 .eq-bands canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -196,7 +201,6 @@ const PLAYER_STYLE = `
   .title{font-size:18px}
   .artist{font-size:13px;line-height:18px;min-height:18px}
   .room-name{flex-basis:28%;font-size:13px}
-  .pname{min-width:90px}
   .info-art{display:none}
   .wheel{width:112px}
   .tile,.cover{width:84px}
@@ -1908,10 +1912,10 @@ class MaMiniPlayerCard extends HTMLElement {
     host.innerHTML = `
       <div class="eq" id="eq">
         <div class="eq-bar">
-          <button class="pill" id="eqPower"></button>
+          <button class="pill" id="eqPower"><span class="stack"><span data-v="on">EQ ${t.on}</span><span data-v="off">EQ ${t.off}</span></span></button>
           <div class="preset">
             <button class="btn xs" id="prePrev"><svg viewBox="0 0 24 24" style="transform:rotate(90deg)"><path d="${P.chevron}"/></svg></button>
-            <span class="pname" id="pname"></span>
+            <span class="pname stack" id="pname">${EQ_PRESETS.map(([n], i) => `<span data-v="${i}">${esc(n)}</span>`).join('')}<span data-v="custom">${esc(t.custom)}</span></span>
             <button class="btn xs" id="preNext"><svg viewBox="0 0 24 24" style="transform:rotate(-90deg)"><path d="${P.chevron}"/></svg></button>
           </div>
           <button class="pill" id="eqReset">${t.reset}</button>
@@ -1963,10 +1967,12 @@ class MaMiniPlayerCard extends HTMLElement {
     const t = this._t;
     root.classList.toggle('disabled', !this._eq.enabled);
     const power = this.shadowRoot.getElementById('eqPower');
-    power.textContent = `EQ ${this._eq.enabled ? t.on : t.off}`;
+    const state = this._eq.enabled ? 'on' : 'off';
+    power.querySelectorAll('.stack>span').forEach((x) => x.classList.toggle('on', x.dataset.v === state));
     power.classList.toggle('on', this._eq.enabled);
     const pi = this._presetIndex();
-    this.shadowRoot.getElementById('pname').textContent = pi >= 0 ? EQ_PRESETS[pi][0] : t.custom;
+    const pn = this.shadowRoot.getElementById('pname');
+    pn.querySelectorAll(':scope>span').forEach((x) => x.classList.toggle('on', x.dataset.v === (pi >= 0 ? String(pi) : 'custom')));
     root.querySelectorAll('.band').forEach((b) => {
       const i = +b.dataset.b;
       const g = i < 0 ? this._eq.preamp : this._eq.gains[i];
@@ -2333,14 +2339,14 @@ function parseLrc(lrc) {
 }
 
 const EDITOR_TEXT = {
-  entity: 'Music Assistant player', show_power: 'Power button (receiver / amplifier)', power_entity: 'Entity for the power button',
-  g_buttons: 'Buttons & elements', g_look: 'Appearance', g_sources: 'Sources', g_rooms: 'Multiroom', icons: 'Custom icons', g_conn: 'Connection (advanced)',
-  show_source_name: 'Music source name (Pandora, local files…)',
-  show_previous: '"Previous" button', show_eq: 'DSP button', show_source: 'Sources button', show_multiroom: 'Multiroom button',
-  show_spectrum: 'Waveform (from Music Assistant)', show_info: 'Track info button (lyrics, artist, album)', sync_group_volume: 'Main volume moves the whole group',
+  entity: 'Music Assistant player', show_power: 'Power button', power_entity: 'Entity for the power button',
+  g_buttons: 'Buttons & elements', g_look: 'Appearance', g_sources: 'Sources', g_rooms: 'Multiroom', icons: 'Custom icons', g_conn: 'Connection',
+  show_source_name: 'Music source name',
+  show_previous: '"Previous" button', show_eq: 'DSP button', show_source: 'Library button', show_multiroom: 'Multiroom button',
+  sync_group_volume: 'Main volume moves the whole group',
   theme: 'Color scheme', artwork: 'Artwork as background', custom_background: 'Background color', custom_accent: 'Buttons, sliders & spectrum color', custom_text: 'Text color',
-  blur: 'Artwork blur', shade_top: 'Overlay at the top', shade_bottom: 'Overlay at the bottom',
-  source_tabs: 'Tabs (order = order in the list)', library_limit: 'Items per tab',
+  blur: 'Artwork blur', overlay: 'Overlay',
+  source_tabs: 'Tabs', library_limit: 'Items per tab',
   provider_tabs: 'Add all Music Assistant sources automatically',
   h_provider_tabs: 'Used while no source is picked in the Tabs list. Once you add or move a source there, the list decides.',
   h_source_tabs: 'Music Assistant sources (Pandora, local files…) can be added, moved and removed here too.',
@@ -2398,10 +2404,9 @@ class MaMiniPlayerCardEditor extends HTMLElement {
       { name: 'entity', required: true, selector: { entity: { filter: [{ integration: 'music_assistant', domain: 'media_player' }] } } },
       { name: 'show_power', selector: { boolean: {} } },
       ...(this._powerOnInEditor ? [{ name: 'power_entity', required: true, selector: { entity: { filter: [{ domain: ['media_player', 'switch', 'input_boolean', 'light'] }] } } }] : []),
+      // one switch per line; waveform and track info are always on (keys still honoured in YAML)
       { type: 'expandable', name: 'g_buttons', flatten: true, icon: 'mdi:gesture-tap-button', schema: [
-        { type: 'grid', name: 'g_buttons_grid', flatten: true, schema: [
-          bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_spectrum'), bool('show_info'), bool('show_source_name'),
-        ] },
+        bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_source_name'),
       ] },
       { type: 'expandable', name: 'g_look', flatten: true, icon: 'mdi:palette', schema: [
         { name: 'theme', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
@@ -2414,8 +2419,7 @@ class MaMiniPlayerCardEditor extends HTMLElement {
         ] : []),
         { name: 'artwork', selector: { boolean: {} } },
         { name: 'blur', selector: { number: { min: 0, max: 40, step: 1, mode: 'slider', unit_of_measurement: 'px' } } },
-        { name: 'shade_top', selector: { number: { min: 0, max: 1, step: 0.05, mode: 'slider' } } },
-        { name: 'shade_bottom', selector: { number: { min: 0, max: 1, step: 0.05, mode: 'slider' } } },
+        { name: 'overlay', selector: { number: { min: 0, max: 1, step: 0.05, mode: 'slider' } } },
       ] },
       { type: 'expandable', name: 'g_sources', flatten: true, icon: 'mdi:music-box-multiple', schema: [
         { name: 'source_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: this._tabOptions() } } },
@@ -2454,8 +2458,9 @@ class MaMiniPlayerCardEditor extends HTMLElement {
     const th = resolveTheme(c);
     data.theme = th.name;
     data.artwork = th.art;
-    data.shade_top ??= c.shade?.[0] ?? th.top;
-    data.shade_bottom ??= c.shade?.[1] ?? th.bottom;
+    // one "Overlay" slider drives both the top and the bottom shade
+    data.overlay = c.shade_top ?? c.shade?.[0] ?? c.shade_bottom ?? th.bottom;
+    delete data.shade_top; delete data.shade_bottom; delete data.shade;
     if (th.name === 'custom') {
       data.custom_background ??= [28, 34, 51];
       data.custom_accent ??= [255, 255, 255];
@@ -2475,15 +2480,25 @@ class MaMiniPlayerCardEditor extends HTMLElement {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
     for (const [k, v] of entries) {
-      if (k === 'type' || k === 'shade') continue;
+      if (k === 'type' || k === 'shade' || k === 'shade_top' || k === 'shade_bottom') continue;
+      if (k === 'overlay') {
+        const c = this._config;
+        if (v === this._data?.overlay) {
+          // untouched: keep whatever the card had (theme default, or separate top/bottom)
+          if (c.shade_top !== undefined) out.shade_top = c.shade_top;
+          if (c.shade_bottom !== undefined) out.shade_bottom = c.shade_bottom;
+          if (c.shade !== undefined && c.shade_top === undefined && c.shade_bottom === undefined) out.shade = c.shade;
+        } else { out.shade_top = v; out.shade_bottom = v; }
+        continue;
+      }
       if (k === 'show_power') { if (v) out.show_power = true; continue; }
       if (k === 'theme') { if (v !== 'blue') out.theme = v; continue; }
       if (k.startsWith('custom_') && value.theme !== 'custom') continue;
 
-      if (['artwork', 'shade_top', 'shade_bottom'].includes(k) && value.theme !== resolveTheme(this._config).name && !(k in this._config)) continue;
-      if (['artwork', 'shade_top', 'shade_bottom'].includes(k)) {
+      if (k === 'artwork' && value.theme !== resolveTheme(this._config).name && !(k in this._config)) continue;
+      if (k === 'artwork') {
         const def = resolveTheme({ theme: value.theme, custom_background: value.custom_background, custom_accent: value.custom_accent, custom_text: value.custom_text });
-        const d = k === 'artwork' ? def.art : k === 'shade_top' ? def.top : def.bottom;
+        const d = def.art;
         if (v !== d) out[k] = v;
         continue;
       }
