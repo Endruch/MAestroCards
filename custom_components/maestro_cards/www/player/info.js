@@ -1,0 +1,192 @@
+// Favorite button, track info panel and synced lyrics.
+import { esc } from '../core/maestro-core.js?v=1.5.3';
+
+export function parseLrc(lrc) {
+  if (!lrc || typeof lrc !== 'string') return [];
+  const out = [];
+  for (const line of lrc.split(/\r?\n/)) {
+    const tags = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    if (!tags.length) continue;
+    const text = line.replace(/\[[^\]]*\]/g, '').trim();
+    for (const m of tags) out.push({ t: +m[1] * 60 + +m[2], text });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+export class InfoMixin {
+  // favorite state of the playing item, read from Music Assistant on every track change
+  _watchFavorite(uri) {
+    const btn = this._els.fav;
+    if (!btn) return;
+    if (uri !== this._favUri) {
+      this._favUri = uri;
+      this._fav = null;
+      if (uri && uri.includes('://') && this._maAvailable()) {
+        this._favorite().then((r) => { if (this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
+      }
+    }
+    this._paintFavorite();
+  }
+
+  _paintFavorite() {
+    const btn = this._els.fav;
+    btn.hidden = this._fav == null;
+    btn.classList.toggle('on', !!this._fav);
+  }
+
+  async _toggleFavorite() {
+    if (this._fav == null) return;
+    const want = !this._fav;
+    this._fav = want; this._paintFavorite();
+    try {
+      await this._favorite(want);
+    } catch (e) {
+      this._fav = !want; this._paintFavorite();
+      this._notify(String(e?.message || e));
+    }
+  }
+
+  // read (want undefined) or set the favorite state of what is playing, or of any item by uri
+  async _favorite(want, itemUri) {
+    if (this._companion()) {
+      const msg = { type: 'maestro_cards/player/favorite', entity_id: this._config.entity };
+      if (want !== undefined) msg.favorite = want;
+      if (itemUri) msg.uri = itemUri;
+      return this._hass.callWS(msg);
+    }
+    const ma = this._maClient();
+    const uri = itemUri || this._shown()?.attributes.media_content_id;
+    const item = await ma.cmd('music/item_by_uri', { uri });
+    if (want === undefined) return { favorite: !!item?.favorite };
+    if (want) await ma.cmd('music/favorites/add_item', { item: uri });
+    else {
+      const lib = item?.provider === 'library' ? item
+        : await ma.cmd('music/get_library_item', { media_type: item.media_type, item_id: item.item_id, provider_instance_id_or_domain: item.provider });
+      if (lib?.item_id != null) await ma.cmd('music/favorites/remove_item', { media_type: item.media_type, library_item_id: lib.item_id });
+    }
+    return { favorite: want };
+  }
+
+  // The info button is there whenever something plays: the panel always shows the artwork and
+  // title; lyrics / descriptions are added when (and if) Music Assistant has them.
+  _scheduleInfo(uri) {
+    if (!this._config.show_info || !this._els.info) return;
+    this._els.info.hidden = !uri;
+    if (uri === this._infoUri) return;
+    this._infoUri = uri;
+    this._info = null;
+    this._lrc = null;
+    this._infoLoading = !!uri && this._maAvailable();
+    clearTimeout(this._infoT);
+    if (this._panel === 'info') { if (uri) this._renderInfo(); else this._togglePanel('info'); }
+    if (this._infoLoading) this._infoT = setTimeout(() => this._loadInfo(uri), 900);
+  }
+
+  async _loadInfo(uri) {
+    let info = null;
+    try { info = await this._infoGet(); } catch (_) { info = null; }
+    if (uri !== this._infoUri) return;
+    this._info = info || {};
+    this._infoLoading = false;
+    if (this._panel === 'info') this._renderInfo();
+  }
+
+  async _infoGet() {
+    if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/media/info', entity_id: this._config.entity });
+
+    const ma = this._maClient();
+    const uri = this._shown()?.attributes.media_content_id;
+    const get = (u) => ma.cmd('music/item_by_uri', { uri: u }).catch(() => null);
+    const img = (it) => (it?.metadata?.images || []).find((x) => String(x.path || '').startsWith('http'))?.path || null;
+    const track = (await get(uri)) || {};
+    const m = track.metadata || {};
+    const info = { uri, title: track.name, image: img(track), track_description: m.description, genres: m.genres || [], links: m.links || [] };
+    if (track.media_type === 'track') {
+      const ly = await ma.cmd('metadata/get_track_lyrics', { track }).catch(() => null);
+      if (Array.isArray(ly)) [info.lyrics, info.lrc_lyrics] = ly; else if (typeof ly === 'string') info.lyrics = ly;
+    }
+    const ar = track.artists?.[0]?.uri ? await get(track.artists[0].uri) : null;
+    if (ar) { info.artist = ar.name; info.artist_description = ar.metadata?.description; if (!info.genres.length) info.genres = ar.metadata?.genres || []; if (!info.links.length) info.links = ar.metadata?.links || []; }
+    const al = track.album?.uri ? await get(track.album.uri) : null;
+    if (al) { info.album = al.name; info.year = al.year; info.album_description = al.metadata?.description; info.album_review = al.metadata?.review; info.image = info.image || img(al); }
+    return info;
+  }
+
+  _renderInfo() {
+    const t = this._t, i = this._info || {};
+    const a = this._shown()?.attributes || {};
+    const pic = this._url(a.entity_picture_local || a.entity_picture) || i.image;
+    const tabs = [];
+    if (i.lrc_lyrics || i.lyrics) tabs.push(['lyrics', t.lyrics]);
+    if (i.artist_description) tabs.push(['artist', t.aboutArtist]);
+    if (i.album_description || i.album_review) tabs.push(['album', t.aboutAlbum]);
+    if (i.track_description) tabs.push(['track', t.aboutTrack]);
+    if (!tabs.some(([k]) => k === this._infoTab)) this._infoTab = tabs[0]?.[0];
+    const meta = [i.artist || a.media_artist, i.album || a.media_album_name, i.year].filter(Boolean).join(' · ');
+    this._els.panel.innerHTML = `
+      <div class="info-wrap">
+        <div class="info-art" ${pic ? `style="background-image:url('${esc(pic)}')"` : ''}></div>
+        <div class="info-col">
+          <div class="info-head"><div class="i-title">${esc(i.title || a.media_title || '')}</div><div class="i-meta">${esc(meta)}</div></div>
+          <div class="info-tabs">${tabs.length > 1 ? tabs.map(([k, l]) => `<button class="tab ${k === this._infoTab ? 'on' : ''}" data-itab="${k}">${esc(l)}</button>`).join('') : ''}</div>
+          <div class="info-body" id="infoBody"></div>
+        </div>
+      </div>`;
+    this._bindClose();
+    this._els.panel.querySelectorAll('[data-itab]').forEach((b) => {
+      b.onclick = () => {
+        this._infoTab = b.dataset.itab;
+        this._els.panel.querySelectorAll('[data-itab]').forEach((x) => x.classList.toggle('on', x === b));
+        this._fillInfoBody();
+      };
+    });
+    this._fillInfoBody();
+  }
+
+  _fillInfoBody() {
+    const body = this.shadowRoot.getElementById('infoBody');
+    if (!body) return;
+    const i = this._info || {};
+    this._lrc = null;
+    this._lyIdx = -1;
+    const chips = (i.genres || []).length ? `<div class="chips">${i.genres.slice(0, 8).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : '';
+    const links = (i.links || []).length ? `<div class="links">${i.links.slice(0, 6).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.type || 'link')}</a>`).join('')}</div>` : '';
+    const scroller = body.parentElement;
+    scroller.scrollTop = 0;
+    if (!this._infoTab) {
+      body.innerHTML = `<div class="info-none">${this._infoLoading ? this._t.loading : this._t.noInfo}</div>`;
+      return;
+    }
+    if (this._infoTab === 'lyrics') {
+      const lrc = parseLrc(i.lrc_lyrics);
+      if (lrc.length) {
+        this._lrc = lrc;
+        body.innerHTML = lrc.map((l, n) => `<div class="ly" data-n="${n}">${esc(l.text) || '&nbsp;'}</div>`).join('');
+        body.querySelectorAll('.ly').forEach((el) => {
+          el.onclick = () => this._call('media_seek', { seek_position: Math.max(0, Math.round(lrc[+el.dataset.n].t)) });
+        });
+        const pause = () => { this._lyHold = Date.now() + 4000; };
+        scroller.onwheel = pause;
+        scroller.ontouchstart = pause;
+      } else body.textContent = i.lyrics || '';
+    } else if (this._infoTab === 'artist') body.innerHTML = `${esc(i.artist_description)}${chips}${links}`;
+    else if (this._infoTab === 'album') body.innerHTML = `${esc([i.album_description, i.album_review].filter(Boolean).join('\n\n'))}${i.label ? `<div class="chips"><span class="chip">${esc(i.label)}</span></div>` : ''}`;
+    else body.innerHTML = `${esc(i.track_description)}${chips}`;
+  }
+
+  _syncLyrics(st) {
+    const pos = this._position(st) + 0.3;
+    let idx = -1;
+    for (let n = 0; n < this._lrc.length && this._lrc[n].t <= pos; n++) idx = n;
+    if (idx === this._lyIdx) return;
+    this._lyIdx = idx;
+    const body = this.shadowRoot.getElementById('infoBody');
+    if (!body) return;
+    body.querySelectorAll('.ly.cur').forEach((x) => x.classList.remove('cur'));
+    const el = body.querySelector(`.ly[data-n="${idx}"]`);
+    if (!el) return;
+    el.classList.add('cur');
+    const scroller = body.parentElement;
+    if (Date.now() > (this._lyHold || 0)) scroller.scrollTo({ top: el.offsetTop - scroller.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+  }
+}

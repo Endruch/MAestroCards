@@ -31,6 +31,9 @@ def async_register_player(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_favorite)
     websocket_api.async_register_command(hass, ws_waveform)
     websocket_api.async_register_command(hass, ws_history)
+    websocket_api.async_register_command(hass, ws_search)
+    websocket_api.async_register_command(hass, ws_queue_items)
+    websocket_api.async_register_command(hass, ws_queue_action)
 
 
 def _check(connection: websocket_api.ActiveConnection, entity_id: str, policy: str) -> None:
@@ -286,7 +289,12 @@ def _val(value: Any) -> Any:
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "maestro_cards/player/providers", vol.Required("entity_id"): cv.entity_id}
+    {
+        vol.Required("type"): "maestro_cards/player/providers",
+        vol.Required("entity_id"): cv.entity_id,
+        # browse: sources for the library wheel; search: sources the search can be limited to
+        vol.Optional("feature", default="browse"): vol.In(["browse", "search"]),
+    }
 )
 @websocket_api.async_response
 async def ws_providers(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
@@ -301,7 +309,7 @@ async def ws_providers(hass: HomeAssistant, connection, msg: dict[str, Any]) -> 
                 _val(getattr(prov, "type", None)) != "music"
                 or prov.domain in _HIDDEN_PROVIDERS
                 or not getattr(prov, "available", True)
-                or "browse" not in features
+                or msg["feature"] not in features
             ):
                 continue
             out.append({"instance_id": prov.instance_id, "domain": prov.domain, "name": prov.name or prov.domain})
@@ -398,17 +406,19 @@ def _playing_uri(hass: HomeAssistant, entity_id: str) -> str | None:
         vol.Required("type"): "maestro_cards/player/favorite",
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("favorite"): bool,
+        # any item (e.g. a queue row) instead of the one that is playing
+        vol.Optional("uri"): str,
     }
 )
 @websocket_api.async_response
 async def ws_favorite(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
-    """Read (no "favorite") or set the favorite state of the item that is playing."""
+    """Read (no "favorite") or set the favorite state of the item that is playing (or of "uri")."""
 
     async def _do():
         want = msg.get("favorite")
         _check(connection, msg["entity_id"], POLICY_READ if want is None else POLICY_CONTROL)
         mass, _player_id = _resolve(hass, msg["entity_id"])
-        uri = _playing_uri(hass, msg["entity_id"])
+        uri = msg.get("uri") or _playing_uri(hass, msg["entity_id"])
         if not uri or "://" not in uri:
             return {"uri": uri, "favorite": None}
         item = _plain(await mass.send_command("music/item_by_uri", uri=uri)) or {}
@@ -505,3 +515,296 @@ async def ws_history(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
         return [_item_out(mass, f or r, media_from_dict) for r, f in zip(refs, full)]
 
     await _run(connection, msg, _do())
+
+
+
+def _item_source(mass: Any, obj: dict[str, Any]) -> dict[str, str] | None:
+    """Music source (MA provider) a search hit comes from: its own provider, or for a
+    library item the first provider it is mapped to (e.g. local disk, Pandora)."""
+    instance = obj.get("provider")
+    if instance in (None, "library"):
+        maps = [m for m in obj.get("provider_mappings") or [] if isinstance(m, dict)]
+        instance = next((m.get("provider_instance") for m in maps if m.get("available", True) and m.get("provider_instance")), None)
+    if not instance or instance == "library":
+        return None
+    for prov in getattr(mass, "providers", None) or []:
+        if instance in (prov.instance_id, prov.domain):
+            return {"instance_id": prov.instance_id, "domain": prov.domain, "name": prov.name or prov.domain}
+    return {"instance_id": instance, "domain": instance.split("--")[0], "name": instance.split("--")[0].replace("_", " ").title()}
+
+
+async def _artist_tracks(mass: Any, artist: dict[str, Any]) -> list[dict[str, Any]]:
+    """Tracks of an artist: from the library, else from the first source it is mapped to that has any."""
+    refs = [(artist.get("item_id"), artist.get("provider"))] + [
+        (m.get("item_id"), m.get("provider_instance"))
+        for m in artist.get("provider_mappings") or [] if isinstance(m, dict) and m.get("available", True)
+    ]
+    for item_id, prov in refs:
+        if item_id is None or not prov:
+            continue
+        found = await _try(mass.send_command(
+            "music/artists/artist_tracks", item_id=item_id, provider_instance_id_or_domain=prov
+        ))
+        if found:
+            return [_plain(t) for t in found]
+    return []
+
+
+# search result groups in the order the card lists them (response key -> MA media type)
+_SEARCH_GROUPS = {
+    "tracks": "track", "artists": "artist", "albums": "album", "playlists": "playlist",
+    "radio": "radio", "podcasts": "podcast", "audiobooks": "audiobook",
+}
+_SEARCH_OTHERS = 8  # per group besides tracks
+
+
+def _in_sources(obj: Any, only: list[str]) -> bool:
+    """Whether an item comes from one of the chosen sources ("library" = the MA library)."""
+    prov = obj.get("provider") if isinstance(obj, dict) else None
+    return bool(prov) and (prov in only or prov.split("--")[0] in only)
+
+
+def _matching_artists(artists: Any, query: str, count: int = 2) -> list[dict[str, Any]]:
+    """Artists whose name contains the query (best: exact match first), at most `count`."""
+    q = query.strip().lower()
+    hits = [a for a in (_plain(x) for x in artists or []) if isinstance(a, dict) and q in str(a.get("name", "")).lower()]
+    hits.sort(key=lambda a: str(a.get("name", "")).lower() != q)
+    return hits[:count]
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "maestro_cards/player/search",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("query"): str,
+        vol.Optional("limit", default=25): vol.All(int, vol.Range(min=1, max=100)),
+        # limit the search to these sources (provider instance ids, "library" for the library)
+        vol.Optional("providers"): [str],
+    }
+)
+@websocket_api.async_response
+async def ws_search(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Everything matching the query in every Music Assistant source, tracks first, then artists,
+    albums, playlists, radio, podcasts and audiobooks."""
+
+    async def _do():
+        _check(connection, msg["entity_id"], POLICY_READ)
+        mass, _player_id = _resolve(hass, msg["entity_id"])
+        from music_assistant_models.media_items import media_from_dict
+
+        limit = msg["limit"]
+        only = msg.get("providers") or None
+        args = {"search_query": msg["query"], "media_types": list(_SEARCH_GROUPS.values()), "limit": limit}
+        if only:
+            args["providers"] = only
+        res = _plain(await mass.send_command("music/search", **args)) or {}
+        groups = {key: [_plain(x) for x in res.get(key) or []] for key in _SEARCH_GROUPS}
+        # "Muse" should find Muse's songs: tracks of the best matching artists follow the title hits
+        # (with a source filter: only tracks from the chosen sources)
+        for artist in _matching_artists(groups["artists"], msg["query"]):
+            more = await _artist_tracks(mass, artist)
+            groups["tracks"] += [t for t in more if not only or _in_sources(t, only)]
+        out = []
+        for key in _SEARCH_GROUPS:
+            seen, count = set(), 0
+            for obj in groups[key]:
+                if not isinstance(obj, dict) or not obj.get("uri") or obj["uri"] in seen:
+                    continue
+                seen.add(obj["uri"])
+                count += 1
+                if count > (limit if key == "tracks" else _SEARCH_OTHERS):
+                    break
+                item = _item_out(mass, obj, media_from_dict)
+                item["duration"] = obj.get("duration")
+                item["source"] = _item_source(mass, obj)
+                out.append(item)
+        return out
+
+    await _run(connection, msg, _do())
+
+
+# library item lists per media type (for favorites)
+_LIBRARY_LISTS = {"track": "tracks", "radio": "radios", "album": "albums", "artist": "artists",
+                  "playlist": "playlists", "podcast": "podcasts", "audiobook": "audiobooks"}
+
+
+async def _favorite_uris(mass: Any, media_types: set[Any]) -> set[str]:
+    """URIs of the favorite library items of these types, plus the source URIs they map to."""
+    uris: set[str] = set()
+    for media_type in media_types:
+        name = _LIBRARY_LISTS.get(str(media_type))
+        if not name:
+            continue
+        found = await _try(mass.send_command(f"music/{name}/library_items", favorite=True, limit=1000))
+        for item in found or []:
+            item = _plain(item) or {}
+            if item.get("uri"):
+                uris.add(item["uri"])
+            for m in item.get("provider_mappings") or []:
+                if isinstance(m, dict) and m.get("provider_instance") and m.get("item_id") is not None:
+                    uris.add(f"{m['provider_instance']}://{media_type}/{m['item_id']}")
+    return uris
+
+
+_QUEUE_BEFORE = 50  # played items shown above the current one
+_QUEUE_LIMIT = 300  # rows in one list
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "maestro_cards/player/queue/items", vol.Required("entity_id"): cv.entity_id}
+)
+@websocket_api.async_response
+async def ws_queue_items(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """The player's queue as Music Assistant has it: a window around the current item.
+
+    Same rules as Music Assistant's move_item / delete_item: while the player holds a buffered
+    item, nothing up to "boundary" (playing + buffered) can be moved or removed; with nothing
+    buffered (stopped) every item can. Items can be moved to "lowest" or later.
+    """
+
+    async def _do():
+        _check(connection, msg["entity_id"], POLICY_READ)
+        mass, player_id = _resolve(hass, msg["entity_id"])
+        from music_assistant_models.media_items import media_from_dict
+
+        queue_id = _queue_id(hass, _playing_entity(hass, msg["entity_id"]), player_id)
+        queue = _plain(await mass.send_command("player_queues/get", queue_id=queue_id)) or {}
+        current = queue.get("current_index")
+        buffered = queue.get("index_in_buffer")
+        known = [i for i in (current, buffered) if isinstance(i, int)]
+        boundary = max(known) if buffered is not None and known else None
+        lowest = boundary + 1 if boundary is not None else (current or 0)
+        offset = max(0, (current or 0) - _QUEUE_BEFORE)
+        raw = [_plain(qi) or {} for qi in await mass.send_command(
+            "player_queues/items", queue_id=queue_id, limit=_QUEUE_LIMIT, offset=offset
+        ) or []]
+        favorites = await _favorite_uris(mass, {_val((qi.get("media_item") or {}).get("media_type")) for qi in raw})
+        items = []
+        for pos, qi in enumerate(raw):
+            media = qi.get("media_item") or {}
+            row = _item_out(mass, media, media_from_dict) if media else {"name": qi.get("name")}
+            row.update({
+                "queue_item_id": qi.get("queue_item_id"),
+                "index": offset + pos,
+                "name": row.get("name") or qi.get("name"),
+                "duration": qi.get("duration") or media.get("duration"),
+                # the queue keeps a copy of the item: its "favorite" flag goes stale, the library knows
+                "favorite": bool(media.get("favorite")) or media.get("uri") in favorites,
+                "available": qi.get("available", True),
+                "source": _item_source(mass, media) if media else None,
+            })
+            items.append(row)
+        # what a radio station plays right now (MA only knows the current song of a stream)
+        stream = None
+        details = (queue.get("current_item") or {}).get("streamdetails") or {}
+        meta = details.get("stream_metadata") or {}
+        if meta.get("title") or details.get("stream_title"):
+            stream = {
+                "title": meta.get("title") or details.get("stream_title"),
+                "artist": meta.get("artist"),
+                "image": meta.get("image_url"),
+            }
+        return {
+            "queue_id": queue.get("queue_id", queue_id),
+            "total": int(queue.get("items") or 0),
+            "offset": offset,
+            "current_index": current,
+            "boundary": boundary,
+            "lowest": lowest,
+            "stream": stream,
+            "items": items,
+        }
+
+    await _run(connection, msg, _do())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "maestro_cards/player/queue/action",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("action"): vol.In(["play", "move", "delete"]),
+        vol.Required("queue_item_id"): str,
+        vol.Optional("pos_shift", default=0): int,
+    }
+)
+@websocket_api.async_response
+async def ws_queue_action(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Play, move (pos_shift: + down / - up) or remove one queue item.
+
+    Music Assistant refuses to move or remove what the player already holds (the playing item,
+    the buffered one and everything played). For those the queue is rebuilt instead: the
+    changed list is loaded back and playback continues at the same item and second.
+    """
+
+    async def _do():
+        _check(connection, msg["entity_id"], POLICY_CONTROL)
+        mass, player_id = _resolve(hass, msg["entity_id"])
+        queue_id = _queue_id(hass, _playing_entity(hass, msg["entity_id"]), player_id)
+        item = msg["queue_item_id"]
+        if msg["action"] == "play":
+            await mass.send_command("player_queues/play_index", queue_id=queue_id, index=item)
+            return {"ok": True}
+        shift = msg["pos_shift"]
+        if msg["action"] == "move" and not shift:
+            return {"ok": True}
+        queue = _plain(await mass.send_command("player_queues/get", queue_id=queue_id)) or {}
+        items = [_plain(qi) or {} for qi in await mass.send_command(
+            "player_queues/items", queue_id=queue_id, limit=int(queue.get("items") or 0) + 10, offset=0
+        ) or []]
+        ids = [qi.get("queue_item_id") for qi in items]
+        if item not in ids:
+            raise HomeAssistantError("Item is no longer in the queue")
+        at = ids.index(item)
+        current, buffered = queue.get("current_index"), queue.get("index_in_buffer")
+        known = [i for i in (current, buffered) if isinstance(i, int)]
+        boundary = max(known) if buffered is not None and known else None
+        lowest = boundary + 1 if boundary is not None else (current or 0)
+        if msg["action"] == "delete":
+            if boundary is None or at > boundary:
+                await mass.send_command("player_queues/delete_item", queue_id=queue_id, item_id_or_index=item)
+                return {"ok": True}
+            new = items[:at] + items[at + 1:]
+        else:
+            target = max(0, min(len(items) - 1, at + shift))
+            if (boundary is None or at > boundary) and target >= lowest:
+                await mass.send_command("player_queues/move_item", queue_id=queue_id, queue_item_id=item, pos_shift=shift)
+                return {"ok": True}
+            new = items[:at] + items[at + 1:]
+            new.insert(target, items[at])
+        await _rebuild_queue(mass, queue_id, queue, items, new)
+        return {"ok": True, "rebuilt": True}
+
+    await _run(connection, msg, _do())
+
+
+def _item_uri(qi: dict[str, Any]) -> str | None:
+    return (qi.get("media_item") or {}).get("uri") or qi.get("uri")
+
+
+async def _rebuild_queue(mass: Any, queue_id: str, queue: dict, old: list[dict], new: list[dict]) -> None:
+    """Load `new` (queue items, in order) as the queue and keep playing where it was.
+
+    The playing item stays the playing one at the same second; when it was removed the item
+    that took its place starts. A stopped queue is just reloaded, nothing starts playing.
+    """
+    state = _val(queue.get("state"))
+    current = queue.get("current_index")
+    cur_id = old[current].get("queue_item_id") if isinstance(current, int) and current < len(old) else None
+    new = [qi for qi in new if _item_uri(qi)]
+    new_ids = [qi.get("queue_item_id") for qi in new]
+    uris = [_item_uri(qi) for qi in new]
+    if not uris:
+        await mass.send_command("player_queues/clear", queue_id=queue_id)
+        return
+    if state not in ("playing", "paused"):
+        await mass.send_command("player_queues/clear", queue_id=queue_id)
+        await mass.send_command("player_queues/play_media", queue_id=queue_id, media=uris, option="add")
+        return
+    if cur_id in new_ids:
+        start, seek = new_ids.index(cur_id), int(queue.get("elapsed_time") or 0)
+    else:
+        start, seek = min(current or 0, len(uris) - 1), 0
+    await mass.send_command("player_queues/play_media", queue_id=queue_id, media=uris, option="replace", shuffle=False)
+    await mass.send_command("player_queues/play_index", queue_id=queue_id, index=start, seek_position=seek)
+    if state == "paused":
+        await mass.send_command("player_queues/pause", queue_id=queue_id)
