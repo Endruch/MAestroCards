@@ -12,6 +12,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .config_flow import ma_players, thermostats
@@ -20,6 +21,7 @@ from .player import async_register_player
 from .wled import async_register_wled
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
+SIGNAL_SETTINGS = f"{DOMAIN}_settings_updated"
 
 WWW_DIR = Path(__file__).parent / "www"
 WWW_URL = f"/{DOMAIN}"
@@ -47,7 +49,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async_register_player(hass)
     async_register_wled(hass)
     await _ensure_loader(hass, True)
+    # tell open dashboards when the settings change, so cards update without a reload
+    entry.async_on_unload(entry.add_update_listener(_settings_updated))
     return True
+
+
+async def _settings_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    async_dispatcher_send(hass, SIGNAL_SETTINGS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -89,6 +97,7 @@ async def _register_frontend(hass: HomeAssistant) -> None:
         return
     hass.data[f"{DOMAIN}_frontend"] = True
     websocket_api.async_register_command(hass, ws_settings)
+    websocket_api.async_register_command(hass, ws_settings_subscribe)
     await hass.http.async_register_static_paths([StaticPathConfig(WWW_URL, str(WWW_DIR), False)])
     modules = []
     for name in CARDS:
@@ -103,17 +112,31 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def _settings_payload(hass: HomeAssistant) -> dict[str, Any]:
+    entries = hass.config_entries.async_entries(DOMAIN)
+    return {
+        "options": dict(entries[0].options) if entries else {},
+        "players": [eid for eid, _ in ma_players(hass)],
+        "thermostats": thermostats(hass),
+        "modules": hass.data.get(f"{DOMAIN}_modules", []),
+    }
+
+
 @websocket_api.websocket_command({vol.Required("type"): "maestro_cards/settings"})
 @callback
 def ws_settings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    entries = hass.config_entries.async_entries(DOMAIN)
-    options = dict(entries[0].options) if entries else {}
-    connection.send_result(
-        msg["id"],
-        {
-            "options": options,
-            "players": [eid for eid, _ in ma_players(hass)],
-            "thermostats": thermostats(hass),
-            "modules": hass.data.get(f"{DOMAIN}_modules", []),
-        },
-    )
+    connection.send_result(msg["id"], _settings_payload(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "maestro_cards/settings/subscribe"})
+@callback
+def ws_settings_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Send the settings now and again every time they are changed."""
+
+    @callback
+    def _push() -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], _settings_payload(hass)))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_SETTINGS, _push)
+    connection.send_result(msg["id"])
+    _push()

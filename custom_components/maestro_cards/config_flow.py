@@ -75,37 +75,50 @@ class MaestroCardsOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._opts = {**self.config_entry.options, **user_input}
-            return await self.async_step_power()
+            return await self.async_step_multiroom()
         o = self.config_entry.options
-        players = ma_players(self.hass)
         climates = [(eid, _name(self.hass, eid)) for eid in thermostats(self.hass)]
-        found_p = [eid for eid, _ in players]
         found_t = [eid for eid, _ in climates]
-        default_p = [e for e in o.get("players", []) if e in found_p] or [e for e in found_p if _available(self.hass, e)]
         default_t = [e for e in o.get("thermostats", []) if e in found_t] or [e for e in found_t if _available(self.hass, e)]
         schema = vol.Schema(
             {
-                vol.Optional("players", default=default_p): selector.SelectSelector(
-                    selector.SelectSelectorConfig(options=_options(self.hass, players), multiple=True, mode=selector.SelectSelectorMode.LIST)
-                ),
-                vol.Optional("thermostats", default=default_t): selector.SelectSelector(
-                    selector.SelectSelectorConfig(options=_options(self.hass, climates), multiple=True, mode=selector.SelectSelectorMode.LIST)
-                ),
                 vol.Optional("player_theme", default=o.get("player_theme", "blue")): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=THEMES, translation_key="theme", mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
                 vol.Optional("thermostat_theme", default=o.get("thermostat_theme", "auto")): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=THERMOSTAT_THEMES, translation_key="theme", mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
+                vol.Optional("thermostats", default=default_t): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=_options(self.hass, climates), multiple=True, mode=selector.SelectSelectorMode.LIST)
+                ),
             }
         )
         return self.async_show_form(
             step_id="init",
             data_schema=schema,
-            description_placeholders={
-                "players": str(len(players)),
-                "thermostats": str(len(climates)),
-            },
+            description_placeholders={"thermostats": str(len(climates))},
+        )
+
+    async def async_step_multiroom(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._opts = {**self._opts, **user_input}
+            return await self.async_step_power()
+        o = self.config_entry.options
+        players = ma_players(self.hass)
+        found_p = [eid for eid, _ in players]
+        default_p = [e for e in o.get("players", []) if e in found_p] or [e for e in found_p if _available(self.hass, e)]
+        schema = vol.Schema(
+            {
+                vol.Optional("multiroom", default=o.get("multiroom", True)): selector.BooleanSelector(),
+                vol.Optional("players", default=default_p): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=_options(self.hass, players), multiple=True, mode=selector.SelectSelectorMode.LIST)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="multiroom",
+            data_schema=schema,
+            description_placeholders={"players": str(len(players))},
         )
 
     async def async_step_power(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -17,38 +17,72 @@ const PLAYER_STYLE = `
 .artist,.times{text-shadow:0 1px 3px rgba(0,0,0,.45)}
 .theme-light .artist,.theme-light .times{text-shadow:0 1px 2px rgba(255,255,255,.6)}
 .artist{font-size:15px;opacity:.75;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seek{margin:0 -8px}
-.viz{position:relative;height:40px;margin-top:-8px}
+/* waveform and plain progress line share one row of fixed height: the card never changes
+   size when a track has (or loses) a waveform */
+.seek{margin:0 -8px;display:grid;grid-template-columns:100%}
+.seek>.viz,.seek>#progress{grid-area:1/1;align-self:center}
+/* waveform from Music Assistant's audio analysis, drawn like the MA player; it is also the seek bar */
+.viz{position:relative;height:40px;margin:2px 0 4px;cursor:pointer;touch-action:none}
 .viz canvas{position:absolute;inset:0;width:100%;height:100%}
+.seek:not(.wave) .viz{visibility:hidden;pointer-events:none}
+.seek.wave #progress{visibility:hidden;pointer-events:none}
 #progress{height:18px}
 #progress .knob{width:15px;height:15px;margin:-7.5px 0 0 -7.5px}
 #progress.live{pointer-events:none}
 #progress.live .knob{display:none}
 .times{display:flex;justify-content:space-between;font-size:13px;opacity:.9;font-variant-numeric:tabular-nums;padding:0 1px;line-height:16px}
-.controls{display:flex;align-items:center;justify-content:space-between;margin-top:-2px}
-.group{display:flex;align-items:center;gap:clamp(2px,2cqi,14px)}
-.group.right{gap:2px}
-.toggle{opacity:.5}
-.toggle.on{opacity:1}
+/* playback row, styled after the Music Assistant player (icons: Lucide ISC, Tabler MIT) */
+/* play stays in the exact centre; the other buttons line up on each side of it */
+.controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:2px}
+.cside{display:flex;align-items:center;gap:clamp(0px,1.4cqi,12px);min-width:0}
+.cside.l{justify-content:flex-end}
+.cside.r{justify-content:flex-start}
+.mc{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:4px;background:none;cursor:pointer;
+  color:rgba(var(--mmp-fg-rgb),.62);transition:color .2s,opacity .2s;-webkit-tap-highlight-color:transparent}
+.mc:hover,.mc:focus-visible{color:var(--mmp-fg);outline:none}
+.mc svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mc img{width:20px;height:20px;object-fit:contain}
+.mc.on,.mc.on:hover{color:#03a9f4}
+.mc.fav.on{color:rgba(var(--mmp-fg-rgb),.62)}
+.mc.fav.on:hover{color:var(--mmp-fg)}
+.mc.fav.on svg{fill:currentColor}
+.mplay{display:grid;place-items:center;flex:none;width:48px;height:48px;margin:0 clamp(4px,1.4cqi,12px);padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:var(--mmp-fg);color:#212121;transition:opacity .2s,transform .1s;-webkit-tap-highlight-color:transparent}
+.theme-light .mplay{color:#fff}
+.mplay:hover{opacity:.9}
+.mplay:active{transform:scale(.94)}
+.mplay svg{width:24px;height:24px;fill:currentColor;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mplay img{width:24px;height:24px;object-fit:contain}
 .pw-space{width:34px;height:34px;flex:none}
-.no-viz .viz{height:14px}
-.no-viz .viz canvas{display:none}
 .dsp-inline{position:relative;display:flex;height:196px;border-top:1px solid rgba(var(--mmp-fg-rgb),.1);transition:filter .4s,opacity .4s}
 .dsp-inline .eq{padding-bottom:10px}
 .off .dsp-inline{filter:blur(7px) saturate(.6);opacity:.5;pointer-events:none}
+/* powered off: the multiroom button (and its divider) stay usable, drawn exactly over the
+   regular ones (positions copied from them), so nothing moves when the power toggles */
+.roomsoff,.roomsoff-div{position:absolute;z-index:6;display:none;margin:0}
+.roomsoff{color:rgba(var(--mmp-fg-rgb),.9)}
+.off .roomsoff.show,.off .roomsoff-div.show{display:grid}
+.panel.open~.roomsoff,.panel.open~.roomsoff-div{opacity:0;pointer-events:none}
+.roomsoff.playing{color:#3ddc84;filter:drop-shadow(0 0 5px rgba(61,220,132,.7))}
+.theme-light .roomsoff.playing{color:#12884a;filter:none}
+.roomsoff.playing::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:currentColor;animation:ro-pulse 1.6s ease-in-out infinite}
+@keyframes ro-pulse{50%{transform:scale(.55);opacity:.45}}
 .theme-light .title{text-shadow:0 1px 2px rgba(255,255,255,.6)}
 .theme-light .btn.muted{color:#d92d2f}
 .top-left{display:flex;align-items:center;gap:4px;min-width:0}
 .infobtn{opacity:.85}
 .info-wrap{flex:1;display:flex;gap:14px;padding:10px 12px 10px 10px;min-width:0}
 .info-art{flex:none;height:100%;aspect-ratio:1;border-radius:14px;background:rgba(var(--mmp-fg-rgb),.1) center/cover no-repeat;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.info-col{flex:1;min-width:0;display:flex;flex-direction:column}
+.info-col{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;overflow-y:auto;padding-right:6px;
+  scrollbar-width:thin;scrollbar-color:rgba(var(--mmp-fg-rgb),.3) transparent;
+  -webkit-mask-image:linear-gradient(#000,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(#000,#000 calc(100% - 14px),transparent)}
 .info-head .i-title{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .info-head .i-meta{font-size:12px;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info-head{flex:none}
 .info-tabs{display:flex;gap:6px;margin:6px 0;overflow-x:auto;scrollbar-width:none;flex:none}
 .info-tabs::-webkit-scrollbar{display:none}
-.info-body{flex:1;overflow-y:auto;font-size:13px;line-height:1.5;padding-right:6px;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:rgba(var(--mmp-fg-rgb),.3) transparent;
-  -webkit-mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 10px,#000 calc(100% - 14px),transparent)}
+/* title and tabs scroll away with the text, so the text gets the whole panel height */
+.info-body{flex:none;font-size:13px;line-height:1.5;padding-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ly{opacity:.42;padding:1px 0;cursor:pointer;transition:opacity .25s}
 .ly.cur{opacity:1;font-weight:600}
 .ly:hover{opacity:.8}
@@ -56,21 +90,19 @@ const PLAYER_STYLE = `
 .chip{font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(var(--mmp-fg-rgb),.12)}
 .links{margin-top:8px;font-size:12px;white-space:normal}
 .links a{color:inherit;opacity:.75;margin-right:10px}
-.radio #shuffleBtn,.radio #repeatBtn{display:none}
-.radio #prevBtn{visibility:hidden;pointer-events:none}
+.radio #shuffleBtn,.radio #repeatBtn,.radio #prevBtn,.noskip #nextBtn{opacity:.5;pointer-events:none;cursor:not-allowed}
+.toggle{opacity:.5}
+.toggle.on{opacity:1}
 .toggle.on::after{content:'';position:absolute;bottom:3px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
-.play{width:52px;height:52px;border:1.6px solid rgba(var(--mmp-fg-rgb),.85)}
-.play svg,.play img{width:26px;height:26px}
-.group>.play:first-child{margin-left:12px}
 .tabs{flex:none;display:flex;align-items:center;gap:6px;padding:10px 4px 8px 14px;overflow-x:auto;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .room-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wheel{position:relative;flex:none;width:132px;overflow-y:auto;scrollbar-width:none;scroll-snap-type:y mandatory;
-  display:flex;flex-direction:column;align-items:center;perspective:260px;padding:0 4px 0 10px;
-  -webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+  display:flex;flex-direction:column;align-items:center;perspective:260px;padding:0 8px 0 10px;
+  -webkit-mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent)}
 .wheel::-webkit-scrollbar{display:none}
 .wpad{flex:none}
-.wtab{flex:none;height:30px;margin:2px 0;padding:0 14px;border-radius:999px;border:1px solid rgba(var(--mmp-fg-rgb),.22);
+.wtab{flex:none;align-self:stretch;height:30px;margin:2px 0;padding:0 8px;overflow:hidden;text-overflow:ellipsis;border-radius:999px;border:1px solid rgba(var(--mmp-fg-rgb),.22);
   background:rgba(var(--mmp-fg-rgb),.06);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;
   scroll-snap-align:center;transition:background .2s,color .2s,border-color .2s;will-change:transform}
 .wtab.on{background:var(--mmp-accent);color:var(--mmp-on-accent);border-color:var(--mmp-fg);font-weight:600}
@@ -79,6 +111,17 @@ const PLAYER_STYLE = `
   scroll-snap-type:x proximity;scrollbar-width:none;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 28px),transparent)}
 .tiles::-webkit-scrollbar{display:none}
+.crumb{position:absolute;top:8px;right:12px;z-index:2;display:flex;align-items:center;gap:6px;max-width:55%;font-size:12px}
+.crumb[hidden]{display:none}
+.crumb-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
+.crumb .btn{flex:none;border:1px solid rgba(var(--mmp-fg-rgb),.22);background:rgba(var(--mmp-fg-rgb),.08);border-radius:50%}
+.panel.nested .tiles{padding-top:40px}
+.tile.folder .cover{position:relative;background:rgba(var(--mmp-fg-rgb),.08);border:1px solid rgba(var(--mmp-fg-rgb),.16)}
+.fplay{position:absolute;right:6px;bottom:6px;width:30px;height:30px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  display:grid;place-items:center;background:var(--mmp-accent);color:var(--mmp-on-accent);box-shadow:0 3px 10px rgba(0,0,0,.35);
+  transition:transform .15s}
+.fplay:hover{transform:scale(1.1)}
+.cover .fplay svg{width:16px;height:16px;opacity:1;fill:currentColor;margin-left:2px}
 .tiles .msg{flex:1}
 .tile{flex:none;width:96px;cursor:pointer;scroll-snap-align:start}
 .cover{width:96px;height:96px;border-radius:12px;background:rgba(var(--mmp-fg-rgb),.12) center/cover no-repeat;display:grid;place-items:center;
@@ -104,8 +147,9 @@ const PLAYER_STYLE = `
 .rseek.live .knob{display:none}
 .rpower{opacity:.8}
 .rpower.on{color:#3ddc84;opacity:1;filter:drop-shadow(0 0 4px rgba(61,220,132,.7))}
-.room.poweroff .rline>*:not(.rpower):not(.room-name),.room.poweroff .rnow{opacity:.3;pointer-events:none}
+.room.poweroff .rline>*:not(.rpower):not(.room-name):not(.link),.room.poweroff .rnow{opacity:.3;pointer-events:none}
 .room.poweroff .room-name{opacity:.45}
+.room.waking .link{animation:pw-pulse 1s ease-in-out infinite}
 .room-name{flex:0 0 30%;font-size:14px;font-weight:500;opacity:.75}
 .room.active .room-name{opacity:1}
 .room .slider{flex:1;margin:0 4px}
@@ -139,10 +183,8 @@ const PLAYER_STYLE = `
   .source{width:30px;height:30px}
 }
 @container (max-width:340px){
-  .controls .btn{width:34px;height:34px}
-  .controls .btn svg,.controls .btn img{width:20px;height:20px}
-  .controls .play{width:46px;height:46px}
-  .group>.play:first-child{margin-left:6px}
+  .mc{width:38px;height:38px}
+  .mplay{width:44px;height:44px;margin:0 4px}
 }
 @container (max-width:420px){
   .title{font-size:18px}
@@ -171,16 +213,42 @@ const TEXT = {
   nothing: 'Nothing playing', sources: 'Sources',
   favorites: 'Favorites', recent: 'Recent', frequent: 'Most played',
   playlist: 'Playlists', album: 'Albums', track: 'Tracks', artist: 'Artists', radio: 'Radio', podcast: 'Podcasts', audiobook: 'Audiobooks',
-  loading: 'Loading…', empty: 'Nothing here yet', error: 'Could not load',
+  loading: 'Loading…', empty: 'Nothing here yet', error: 'Could not load', back: 'Back', folder: 'Folder', playFolder: 'Play folder',
   noPlayers: 'No Music Assistant players found', notFound: 'Entity not found',
   noMa: 'Music Assistant is not installed', noMaHint: 'This card needs the Music Assistant integration',
   reset: 'Reset', custom: 'Custom', on: 'ON', off: 'OFF',
   connecting: 'Connecting to Music Assistant…',
+  applying: 'Applying…',
   dynamic: 'Shuffle and repeat are not available in radio mode',
   othersPlaying: 'Music is playing in other rooms',
+  unlink: 'Grouped with other players. Tap to leave the group',
+  favorite: 'Mark/unmark as a favorite',
+  noPower: 'did not switch on',
   info: 'Track info', lyrics: 'Lyrics', aboutArtist: 'Artist', aboutAlbum: 'Album', aboutTrack: 'Track',
   cantGroup: '{a} and {b} can\'t be grouped: Music Assistant only syncs players of the same type (e.g. AirPlay with AirPlay).',
 };
+
+// playback row icons, same as the Music Assistant player (Lucide: ISC license, Tabler: MIT license)
+const MA_ICON = {
+  heart: '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
+  shuffleOff: '<path d="M21 17l-18 0"/><path d="M18 4l3 3l-3 3"/><path d="M18 20l3 -3l-3 -3"/><path d="M21 7l-18 0"/>',
+  shuffleOn: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/>',
+  prev: '<path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/>',
+  next: '<path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>',
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  pause: '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
+  repeatOff: '<path d="M4 12v-3c0 -1.336 .873 -2.468 2.08 -2.856m3.92 -.144h10m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -.133 .886m-1.99 1.984a3 3 0 0 1 -.877 .13h-13m3 3l-3 -3l3 -3"/><path d="M3 3l18 18"/>',
+  repeat: '<path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/>',
+  repeatOne: '<path d="M4 12v-3a3 3 0 0 1 3 -3h13m-3 -3l3 3l-3 3"/><path d="M20 12v3a3 3 0 0 1 -3 3h-13m3 3l-3 -3l3 -3"/><path d="M11 11l1 -1v4"/>',
+};
+const maSvg = (k) => `<svg viewBox="0 0 24 24">${MA_ICON[k]}</svg>`;
+
+// extra icons for provider browsing
+const FOLDER_P = 'M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z';
+const BACK_P = 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z';
+// media types that music_assistant.play_media accepts explicitly; others are played by uri only
+const PLAY_TYPES = ['track', 'album', 'artist', 'playlist', 'radio', 'podcast', 'audiobook'];
+const PROV = 'prov:';
 
 const TABS = {
   favorites: { types: ['playlist', 'album', 'track', 'artist', 'radio'], favorite: true, each: 25 },
@@ -194,6 +262,10 @@ const TABS = {
   podcast: { types: ['podcast'] },
   audiobook: { types: ['audiobook'] },
 };
+
+// a track is loaded: playing, paused, or idle-with-media (MA web player reports idle on pause)
+const hasMedia = (st) => !!(st && ['playing', 'paused', 'buffering', 'idle', 'on'].includes(st.state)
+  && (st.attributes.media_title || st.attributes.media_content_id));
 
 const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
 
@@ -289,15 +361,6 @@ const fmt = (s) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
 
-const hash = (str) => { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-
-const mulberry = (seed) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
 const sign = (g) => (g > 0 ? `+${g}` : String(g));
 
 const ALL_TABS = ['favorites', 'recent', 'frequent', 'playlist', 'artist', 'album', 'track', 'radio', 'podcast', 'audiobook'];
@@ -313,11 +376,31 @@ const DEFAULTS = {
   blur: 2,
   library_limit: 50,
   source_tabs: ['favorites', 'recent', 'frequent', 'playlist', 'artist', 'album', 'track', 'radio'],
+  provider_tabs: true,
 };
 
 const ICON_KEYS = ['info', 'play', 'pause', 'next', 'previous', 'shuffle', 'repeat', 'repeat_one', 'volume', 'mute', 'multiroom', 'source', 'dsp', 'power'];
 
 const POWER_MAPS = {};
+
+// Stop what a player plays without breaking music in other rooms (used when its power goes off):
+// alone -> pause; synced into another group -> leave it; group leader -> hand the music to the others.
+async function silencePlayer(hass, id) {
+  const call = (svc, data, eid) => hass.callService('media_player', svc, { entity_id: eid, ...data });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const st = hass.states[id];
+  const g = st?.attributes.group_members || [];
+  if (g.length > 1 && g[0] !== id) { await call('unjoin', {}, id); return; }
+  if (g.length > 1) {
+    const others = g.filter((x) => x !== id);
+    for (const o of others) await call('unjoin', {}, o);
+    await wait(600);
+    await hass.callService('music_assistant', 'transfer_queue', { entity_id: others[0], source_player: id, auto_play: true });
+    if (others.length > 1) { await wait(1200); await call('join', { group_members: others.slice(1) }, others[0]); }
+    return;
+  }
+  if (st && ['playing', 'buffering'].includes(st.state)) await call('media_pause', {}, id);
+}
 
 function collectPower(node, map) {
   if (Array.isArray(node)) { node.forEach((n) => collectPower(n, map)); return; }
@@ -329,14 +412,23 @@ function collectPower(node, map) {
   Object.values(node).forEach((v) => { if (v && typeof v === 'object') collectPower(v, map); });
 }
 
+// Power button entity of every player, collected from the player cards / badges on all
+// dashboards (a room's card may live on another dashboard than the multiroom card).
 function loadPowerMap(hass) {
-  const seg = location.pathname.split('/')[1] || 'lovelace';
-  if (!POWER_MAPS[seg]) {
-    POWER_MAPS[seg] = hass.callWS({ type: 'lovelace/config', url_path: seg === 'lovelace' ? null : seg })
-      .then((cfg) => { const m = {}; collectPower(cfg, m); return m; })
-      .catch(() => ({}));
+  if (!POWER_MAPS.all) {
+    const seg = location.pathname.split('/')[1] || 'lovelace';
+    const read = (path) => hass.callWS({ type: 'lovelace/config', url_path: path }).catch(() => null);
+    POWER_MAPS.all = (async () => {
+      const paths = new Set([seg === 'lovelace' ? null : seg, null]);
+      try {
+        for (const d of await hass.callWS({ type: 'lovelace/dashboards/list' })) if (d.mode !== 'yaml' || d.url_path) paths.add(d.url_path);
+      } catch (_) { /* not allowed for this user: current and default dashboard only */ }
+      const m = {};
+      for (const cfg of await Promise.all([...paths].map(read))) if (cfg) collectPower(cfg, m);
+      return m;
+    })();
   }
-  return POWER_MAPS[seg];
+  return POWER_MAPS.all;
 }
 
 class MaMiniPlayerCard extends HTMLElement {
@@ -365,7 +457,9 @@ class MaMiniPlayerCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.entity) throw new Error('Please define "entity" (a Music Assistant media_player)');
     this._raw = config;
-    this._configure();
+    // first build waits for the shared MAestro settings (theme, power button…), so the card
+    // does not render once and then rebuild with a different size
+    if (this._settingsDone) this._configure();
   }
 
   _configure() {
@@ -382,12 +476,27 @@ class MaMiniPlayerCard extends HTMLElement {
   }
 
   set hass(hass) {
+    const prev = this._hass;
     this._hass = hass;
     if (!this._settingsReq) {
-      this._settingsReq = loadSettings(hass).then((st) => { if (st) { this._settings = st; this._configure(); } });
+      const done = (st) => {
+        if (this._settingsDone) {
+          // settings came after the fallback: rebuild only if they change anything
+          if (st && JSON.stringify(withSettings(this._raw, st, 'player')) !== JSON.stringify(withSettings(this._raw, this._settings, 'player'))) {
+            this._settings = st; this._configure();
+          }
+          return;
+        }
+        this._settingsDone = true;
+        if (st) this._settings = st;
+        if (this._raw) this._configure();
+      };
+      this._settingsReq = loadSettings(hass, this).then(done);
+      setTimeout(() => done(null), 1500);
     }
     if (!this._els) return;
-    this._update();
+    // HA calls this on every state change anywhere; only react to the entities we show
+    if (!prev || this._panel === 'rooms' || this._changed(prev, hass)) this._update();
     const di = this.shadowRoot.getElementById('dspInline');
     if (di) di.hidden = !this._maAvailable();
     if (this._config.dsp_inline && !this._inlineDone && this._maAvailable()) {
@@ -398,15 +507,64 @@ class MaMiniPlayerCard extends HTMLElement {
     if (this._panel === 'rooms') this._updateRooms();
   }
 
+  // shared settings changed in the integration options: rebuild only if it matters here
+  _settingsChanged(st) {
+    if (!this._settingsDone || !this._raw) { this._settings = st; return; }
+    const same = JSON.stringify(withSettings(this._raw, st, 'player')) === JSON.stringify(withSettings(this._raw, this._settings, 'player'));
+    this._settings = st;
+    if (!same) { this._candMemo = null; this._configure(); }
+  }
+
+  // true when an entity this card shows (player, power, other MA players) changed
+  _changed(prev, hass) {
+    if (prev.entities !== hass.entities || prev.config !== hass.config) return true;
+    const ids = [this._config.entity, this._config.power_entity, ...(hass.states[this._config.entity]?.attributes.group_members || []), ...this._maCandidates(hass)];
+    return ids.some((id) => id && prev.states[id] !== hass.states[id]);
+  }
+
   getCardSize() { return 4; }
 
   getGridOptions() { return { columns: 'full', rows: 'auto', min_columns: 12, min_rows: 4 }; }
 
-  connectedCallback() { if (!this._raf) this._raf = requestAnimationFrame(this._loop); }
-  disconnectedCallback() { cancelAnimationFrame(this._raf); this._raf = null; clearInterval(this._ingressKeep); this._watchOutside(false); }
+  connectedCallback() {
+    // animate only while the card is on screen
+    if (!this._io && 'IntersectionObserver' in window) {
+      this._io = new IntersectionObserver(([en]) => {
+        this._visible = en.isIntersecting;
+        if (this._visible && !this._raf) { this._lastT = 0; this._raf = requestAnimationFrame(this._loop); }
+        else if (!this._visible && this._raf) { cancelAnimationFrame(this._raf); this._raf = null; }
+      });
+    }
+    this._io?.observe(this);
+    // keep the powered-off multiroom button on top of the real one when the card resizes
+    if (!this._rs && 'ResizeObserver' in window) {
+      this._rs = new ResizeObserver(() => { if (this._els?.card.classList.contains('off')) this._placeRoomsOff(); });
+    }
+    this._rs?.observe(this);
+    if (!this._raf && this._visible !== false) this._raf = requestAnimationFrame(this._loop);
+  }
+
+  disconnectedCallback() {
+    cancelAnimationFrame(this._raf); this._raf = null;
+    for (const k of ['_waveT', '_infoT', '_dynT', '_dyn2T', '_qtT', '_wheelT', '_seekT', '_volT', '_pwT']) clearTimeout(this[k]);
+    if (this._saveT) { clearTimeout(this._saveT); this._saveT = null; this._saveDsp(); }
+    // fetched again when the card comes back (track may have changed meanwhile)
+    this._waveKey = undefined; this._favUri = undefined; this._infoUri = undefined; this._dynKey = null;
+    this._io?.disconnect();
+    this._rs?.disconnect();
+    clearInterval(this._ingressKeep); this._watchOutside(false);
+  }
 
   get _t() { return TEXT; }
   _state(id = this._config.entity) { return this._hass?.states?.[id]; }
+
+  // A player synced into someone else's group plays what the group leader plays, and MA
+  // updates the member's own track info later than its grouping: show the leader's track.
+  _shown(st = this._state()) {
+    const g = st?.attributes.group_members || [];
+    const lead = g.length > 1 && g[0] !== st.entity_id ? this._state(g[0]) : null;
+    return lead || st;
+  }
   _call(service, data = {}, entity = this._config.entity) {
     return this._hass.callService('media_player', service, { entity_id: entity, ...data });
   }
@@ -424,7 +582,7 @@ class MaMiniPlayerCard extends HTMLElement {
     const c = this._config;
     const th = resolveTheme(c);
     this._theme = th;
-    const cls = [c.show_spectrum ? '' : 'no-viz', th.glass ? 'glass' : '', `theme-${th.name}`].join(' ');
+    const cls = [th.glass ? 'glass' : '', `theme-${th.name}`].join(' ');
     this.shadowRoot.innerHTML = `
       <style>${STYLE_BASE}${PLAYER_STYLE}${STYLE_MQ}</style>
       <ha-card id="card" class="${cls}" style="--mmp-blur:${Number(c.blur) || 0}px;${th.vars}">
@@ -432,45 +590,47 @@ class MaMiniPlayerCard extends HTMLElement {
         <div class="content">
           <div class="top">
             <div class="top-left">
-              <button class="source" id="sourceBtn" ${c.show_source ? '' : 'hidden'}><span class="src-icon">${this._icon('source', LIBRARY_SVG)}</span></button>
+              <button class="source" id="sourceBtn" title="${esc(TEXT.sources)}" ${c.show_source ? '' : 'hidden'}><span class="src-icon">${this._icon('source', LIBRARY_SVG)}</span></button>
+              ${c.show_eq && !c.dsp_inline ? `<button class="btn sm toggle" id="eqBtn">${this._icon('dsp', EQ_SVG)}</button>` : ''}
               ${c.show_info ? `<button class="btn sm infobtn" id="infoBtn" hidden>${this._icon('info', svg(P.info))}</button>` : ''}
             </div>
             <div class="top-right">
               <button class="btn sm" id="muteBtn"></button>
               <div class="slider" id="vol"><div class="rail"><div class="fill"></div></div><div class="knob"></div></div>
-              <span class="divider" ${c.show_multiroom ? '' : 'hidden'}></span>
+              <span class="divider" id="roomsDiv" ${c.show_multiroom ? '' : 'hidden'}></span>
               <button class="btn sm" id="roomsBtn" ${c.show_multiroom ? '' : 'hidden'}>${this._icon('multiroom', SPEAKERS_SVG)}</button>
-              ${this._hasPower() ? '<span class="divider"></span><span class="pw-space"></span>' : ''}
+              ${this._hasPower() ? '<span class="divider" id="pwDiv"></span><span class="pw-space"></span>' : ''}
             </div>
           </div>
           <div class="meta"><div class="title" id="title"></div><div class="artist" id="artist"></div></div>
-          <div class="seek">
-            <div class="viz"><canvas id="viz"></canvas></div>
+          <div class="seek" id="seek">
+            <div class="viz" id="wave"><canvas id="viz"></canvas></div>
             <div class="slider" id="progress"><div class="rail"><div class="fill"></div></div><div class="knob"></div></div>
             <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
           </div>
           <div class="controls">
-            <div class="group">
-              ${c.show_previous ? `<button class="btn" id="prevBtn">${this._icon('previous', svg(P.previous))}</button>` : ''}
-              <button class="btn play" id="playBtn"></button>
-              <button class="btn" id="nextBtn">${this._icon('next', svg(P.next))}</button>
+            <div class="cside l">
+              <button class="mc fav" id="favBtn" title="${esc(TEXT.favorite)}" hidden>${maSvg('heart')}</button>
+              <button class="mc" id="shuffleBtn"></button>
+              ${c.show_previous ? `<button class="mc" id="prevBtn">${this._icon('previous', maSvg('prev'))}</button>` : ''}
             </div>
-            <div class="group right">
-              <button class="btn toggle" id="shuffleBtn">${this._icon('shuffle', svg(P.shuffle))}</button>
-              <button class="btn toggle" id="repeatBtn"></button>
-              ${c.show_eq && !c.dsp_inline ? `<button class="btn toggle" id="eqBtn">${this._icon('dsp', EQ_SVG)}</button>` : ''}
+            <button class="mplay" id="playBtn"></button>
+            <div class="cside r">
+              <button class="mc" id="nextBtn">${this._icon('next', maSvg('next'))}</button>
+              <button class="mc" id="repeatBtn"></button>
             </div>
           </div>
         </div>
         ${c.dsp_inline ? '<div class="dsp-inline" id="dspInline"></div>' : ''}
         <div class="panel" id="panel"></div>
         ${this._hasPower() ? `<button class="btn sm power" id="powerBtn">${this._icon('power', svg(P.power))}</button>` : ''}
+        ${this._hasPower() && c.show_multiroom ? `<button class="btn sm roomsoff" id="roomsOff">${this._icon('multiroom', SPEAKERS_SVG)}</button><span class="divider roomsoff-div" id="roomsOffDiv"></span>` : ''}
       </ha-card>`;
     const $ = (id) => this.shadowRoot.getElementById(id);
     this._els = {
       card: $('card'), bg: $('bg'), title: $('title'), artist: $('artist'),
-      vol: $('vol'), muteBtn: $('muteBtn'), progress: $('progress'), canvas: $('viz'), pos: $('pos'), dur: $('dur'),
-      info: $('infoBtn'),
+      vol: $('vol'), muteBtn: $('muteBtn'), progress: $('progress'), canvas: $('viz'), wave: $('wave'), seek: $('seek'), pos: $('pos'), dur: $('dur'),
+      info: $('infoBtn'), rooms: $('roomsBtn'), roomsDiv: $('roomsDiv'), fav: $('favBtn'), roomsOff: $('roomsOff'), roomsOffDiv: $('roomsOffDiv'), pwDiv: $('pwDiv'),
       shuffle: $('shuffleBtn'), play: $('playBtn'), repeat: $('repeatBtn'), eqBtn: $('eqBtn'), panel: $('panel'), power: $('powerBtn'),
     };
     this._cache = {};
@@ -481,7 +641,8 @@ class MaMiniPlayerCard extends HTMLElement {
     if (this._els.power) this._els.power.onclick = () => this._togglePower();
     $('sourceBtn').onclick = () => this._togglePanel('src');
     if (this._els.info) this._els.info.onclick = () => this._togglePanel('info');
-    $('roomsBtn').onclick = () => this._togglePanel('rooms');
+    $('roomsBtn').onclick = () => (this._unlinkMode ? this._unlink() : this._togglePanel('rooms'));
+    if (this._els.roomsOff) this._els.roomsOff.onclick = () => this._togglePanel('rooms');
     if (this._els.eqBtn) this._els.eqBtn.onclick = () => this._togglePanel('eq');
     this._els.muteBtn.onclick = () => this._muteAll();
     this._els.shuffle.onclick = () => this._queueToggle('shuffle', () => ({ shuffle: !this._state()?.attributes.shuffle }));
@@ -491,15 +652,24 @@ class MaMiniPlayerCard extends HTMLElement {
       return { repeat: order[(order.indexOf(cur) + 1) % 3] };
     });
     this._els.play.onclick = () => this._call('media_play_pause');
-    $('nextBtn').onclick = () => this._call('media_next_track');
+    this._els.fav.onclick = () => this._toggleFavorite();
+    $('nextBtn').onclick = () => this._next();
     if ($('prevBtn')) $('prevBtn').onclick = () => this._call('media_previous_track');
 
-    this._drag(this._els.progress, (f) => { this._seekFrac = f; }, (f) => {
-      const dur = +this._state()?.attributes.media_duration || 0;
+    const seekEnd = (f) => {
+      const dur = this._duration(this._shown()?.attributes || {});
       if (dur) this._call('media_seek', { seek_position: Math.round(f * dur) });
       clearTimeout(this._seekT);
       this._seekT = setTimeout(() => { this._seekFrac = null; }, 1500);
+    };
+    this._drag(this._els.progress, (f) => { this._seekFrac = f; }, seekEnd);
+    this._drag(this._els.wave, (f) => { this._seekFrac = f; }, seekEnd);
+    this._els.wave.addEventListener('pointermove', (ev) => {
+      if (ev.pointerType !== 'mouse') return;
+      const r = this._els.wave.getBoundingClientRect();
+      this._waveHover = r.width ? clamp((ev.clientX - r.left) / r.width) : null;
     });
+    this._els.wave.addEventListener('pointerleave', () => { this._waveHover = null; });
 
     let last = 0;
     this._drag(this._els.vol, (f) => {
@@ -542,48 +712,72 @@ class MaMiniPlayerCard extends HTMLElement {
   }
 
   _html(key, el, html) { if (this._cache[key] !== html) { this._cache[key] = html; el.innerHTML = html; } }
+  _text(el, v) { if (el.textContent !== v) el.textContent = v; }
 
   _update() {
     const st = this._state();
     const t = this._t;
     const e = this._els;
     this._updatePower();
-    this.shadowRoot.getElementById('sourceBtn').title = t.sources;
     const noMa = this._hass?.config?.components && !this._hass.config.components.includes('music_assistant');
     if (!st || noMa) {
       e.title.textContent = noMa ? t.noMa : `${t.notFound}: ${this._config.entity}`;
       e.artist.textContent = noMa ? t.noMaHint : '';
       return;
     }
-    const a = st.attributes;
-    const active = !!(['playing', 'paused', 'buffering'].includes(st.state) && (a.media_title || a.media_content_id));
+    const src = this._shown(st);
+    const a = src.attributes;
+    const own = st.attributes;
+    const active = hasMedia(src);
     this._active = active;
-    e.title.textContent = active ? (a.media_title || '') : t.nothing;
-    e.artist.textContent = active ? (a.media_artist || a.media_album_name || '') : (a.friendly_name || '');
-    this._seedKey = `${a.media_title}|${a.media_artist}`;
+    this._text(e.title, active ? (a.media_title || '') : t.nothing);
+    this._text(e.artist, active ? (a.media_artist || a.media_album_name || '') : (own.friendly_name || ''));
+    this._watchWave(active && this._config.show_spectrum !== false ? src : null);
 
-    const playing = st.state === 'playing';
-    this._html('play', e.play, playing ? this._icon('pause', svg(P.pause)) : this._icon('play', svg(P.play)));
+    const playing = src.state === 'playing';
+    this._html('play', e.play, playing ? this._icon('pause', maSvg('pause')) : this._icon('play', maSvg('play')));
     e.shuffle.classList.toggle('on', !!a.shuffle);
+    this._html('shuffle', e.shuffle, this._icon('shuffle', maSvg(a.shuffle ? 'shuffleOn' : 'shuffleOff')));
     const rep = a.repeat || 'off';
     e.repeat.classList.toggle('on', rep !== 'off');
-    this._html('repeat', e.repeat, rep === 'one' ? this._icon('repeat_one', svg(P.repeat_one)) : this._icon('repeat', svg(P.repeat)));
-    this._html('mute', e.muteBtn, a.is_volume_muted ? this._icon('mute', svg(P.mute)) : this._icon('volume', svg(P.volume)));
-    e.muteBtn.classList.toggle('muted', !!a.is_volume_muted);
-    if (this._volFrac == null) this._setSlider(e.vol, clamp(+a.volume_level || 0));
-    const roomsBtn = this.shadowRoot.getElementById('roomsBtn');
-    if (roomsBtn) {
-      const playing = this._othersPlaying();
-      roomsBtn.classList.toggle('playing', playing);
-      roomsBtn.title = playing ? this._t.othersPlaying : '';
+    this._html('repeat', e.repeat, rep === 'one' ? this._icon('repeat_one', maSvg('repeatOne'))
+      : this._icon('repeat', maSvg(rep === 'all' ? 'repeat' : 'repeatOff')));
+    this._watchFavorite(active ? a.media_content_id : null);
+    this._html('mute', e.muteBtn, own.is_volume_muted ? this._icon('mute', svg(P.mute)) : this._icon('volume', svg(P.volume)));
+    e.muteBtn.classList.toggle('muted', !!own.is_volume_muted);
+    if (this._volFrac == null) this._setSlider(e.vol, clamp(+own.volume_level || 0));
+    if (e.rooms) {
+      // multiroom makes sense only with a second player to group with
+      const players = this._maPlayers();
+      const multi = !!this._config.show_multiroom && players.length > 1;
+      // multiroom off but still grouped (e.g. from before): offer a one-tap "leave the group"
+      this._unlinkMode = !multi && this._group(this._config.entity).length > 0;
+      e.rooms.hidden = !multi && !this._unlinkMode;
+      e.roomsDiv.hidden = e.rooms.hidden;
+      if (!multi && this._panel === 'rooms') this._togglePanel('rooms');
+      this._html('rooms', e.rooms, this._unlinkMode ? svg(P.link) : this._icon('multiroom', SPEAKERS_SVG));
+      e.rooms.classList.toggle('link', this._unlinkMode);
+      e.rooms.classList.toggle('on', this._unlinkMode);
+      const others = !this._unlinkMode && this._othersPlaying(players);
+      e.rooms.classList.toggle('playing', others);
+      e.rooms.title = this._unlinkMode ? t.unlink : others ? t.othersPlaying : '';
+      if (e.roomsOff) {
+        const appears = multi && !e.roomsOff.classList.contains('show');
+        e.roomsOff.classList.toggle('show', multi);
+        e.roomsOffDiv.classList.toggle('show', multi);
+        // layout is read only when the button appears (power-off and resizes place it too)
+        if (appears && e.card.classList.contains('off')) this._placeRoomsOff();
+        e.roomsOff.classList.toggle('playing', others);
+        e.roomsOff.title = others ? t.othersPlaying : '';
+      }
     }
     if (e.eqBtn) e.eqBtn.hidden = !this._maAvailable();
     if (e.eqBtn) e.eqBtn.classList.toggle('on', this._panel === 'eq' || (this._dspLoaded && this._eq.enabled && this._eq.gains.some((g) => g)));
 
-    const dur = +a.media_duration || 0;
-    e.dur.textContent = active ? (dur ? fmt(dur) : 'LIVE') : '0:00';
+    const dur = this._duration(a);
+    this._text(e.dur, active ? (dur ? fmt(dur) : 'LIVE') : '0:00');
     e.progress.classList.toggle('live', !active || !dur);
-    this._live = active && (!dur || /:\/\/radio\//.test(a.media_content_id || ''));
+    this._live = active && !dur;
     this._applyRadio();
 
     clearTimeout(this._dynT);
@@ -598,8 +792,21 @@ class MaMiniPlayerCard extends HTMLElement {
     }
   }
 
+  // radio / stream station: Music Assistant treats it as live (no song length to seek in)
+  _isStream(a) { return /:\/\/radio\//.test(a.media_content_id || ''); }
+
+  // media duration as Music Assistant presents it (none for live streams)
+  _duration(a) { return this._isStream(a) ? 0 : +a.media_duration || 0; }
+
   _position(st) {
     const a = st.attributes;
+    // HA has no position for streams: use Music Assistant's own queue position
+    const q = this._qPos;
+    if (a.media_position == null && a.media_position_updated_at == null && q && q.uri === a.media_content_id) {
+      let p = +q.elapsed || 0;
+      if (st.state === 'playing' && q.at) p += Math.max(0, Date.now() - q.at) / 1000;
+      return p;
+    }
     let p = +a.media_position || 0;
     if (st.state === 'playing' && a.media_position_updated_at) {
       p += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
@@ -610,83 +817,116 @@ class MaMiniPlayerCard extends HTMLElement {
 
   _tick(time) {
     if (!this._config || !this._els) return;
-    const st = this._state();
+    const st = this._shown();
     if (!st) return;
-    const dt = this._lastT ? Math.min(0.1, (time - this._lastT) / 1000) : 0.016;
-    this._lastT = time;
     const active = this._active;
-    const dur = active ? +st.attributes.media_duration || 0 : 0;
+    const dur = active ? this._duration(st.attributes) : 0;
     const pos = active ? this._position(st) : 0;
     const frac = this._seekFrac != null ? this._seekFrac : dur ? clamp(pos / dur) : 0;
-    if (frac !== this._lastFrac) { this._lastFrac = frac; this._setSlider(this._els.progress, frac); }
+    const step = Math.round(frac * 1000);
+    if (step !== this._lastFrac && !this._wave) { this._lastFrac = step; this._setSlider(this._els.progress, frac); }
+    else if (this._wave) this._lastFrac = null;
     const txt = fmt(this._seekFrac != null ? this._seekFrac * dur : pos);
     if (txt !== this._lastPos) { this._lastPos = txt; this._els.pos.textContent = txt; }
-    this._drawViz(dt, active && !dur ? 1 : frac, st.state === 'playing');
+    this._drawWave(frac);
     if (this._panel === 'eq' || this._config.dsp_inline) this._drawEqGraph();
     if (this._panel === 'info' && this._lrc && this._infoTab === 'lyrics') this._syncLyrics(st);
     if (this._panel === 'rooms' && time - (this._roomsT || 0) > 500) { this._roomsT = time; this._roomsProgress(); }
   }
 
-  _drawViz(dt, frac, playing) {
+  // --- waveform (RMS energy from Music Assistant's audio analysis, like the MA player) ---
+  _watchWave(st) {
+    const a = st?.attributes || {};
+    const key = st && !this._isStream(a) ? `${a.media_content_id}|${a.media_title}|${a.media_duration}` : null;
+    if (key === this._waveKey) return;
+    this._waveKey = key;
+    this._setWave(null);
+    clearTimeout(this._waveT);
+    if (key && this._maAvailable()) this._loadWave(key, 0);
+  }
+
+  async _loadWave(key, tries) {
+    let bins = null;
+    try { bins = (await this._waveGet())?.bins; } catch (_) { bins = null; }
+    if (key !== this._waveKey) return;
+    if (bins?.length) { this._setWave(bins); return; }
+    // MA analyses a track while it plays: ask again a few times
+    if (tries < 8) this._waveT = setTimeout(() => this._loadWave(key, tries + 1), 15000);
+  }
+
+  async _waveGet() {
+    if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/waveform', entity_id: this._config.entity });
+    const ma = this._maClient();
+    const queueId = this._shown()?.attributes.active_queue || await this._maPlayerId(ma);
+    const q = await ma.cmd('player_queues/get', { queue_id: queueId });
+    const sd = q?.current_item?.streamdetails;
+    if (q?.current_item?.media_item?.media_type !== 'track' || !sd?.item_id) return null;
+    return { bins: await ma.cmd('audio_analysis/wave_form', { item_id: sd.item_id, provider_instance_id_or_domain: sd.provider }) };
+  }
+
+  _setWave(bins) {
+    this._wave = bins;
+    this._waveSig = null;
+    this._els.seek.classList.toggle('wave', !!bins);
+  }
+
+  _drawWave(frac) {
+    const bins = this._wave;
+    if (!bins) return;
     const cv = this._els.canvas;
     const w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
     const dpr = window.devicePixelRatio || 1;
+    const shown = this._waveHover != null && this._seekFrac == null ? this._waveHover : frac;
+    const sig = `${w}x${h}x${dpr}|${Math.round(shown * w)}|${this._theme.fg}`;
+    if (sig === this._waveSig) return;
+    this._waveSig = sig;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     }
-    const step = 7, bw = 3;
-    const n = Math.max(16, Math.floor(w / step));
-    const key = `${this._seedKey}|${n}`;
-    if (key !== this._barKey) {
-      this._barKey = key;
-      this._env = makeEnvelope(this._seedKey, n);
-      if (!this._vz || this._vz.n !== n) {
-        this._vz = { n, h: new Float32Array(n), peak: new Float32Array(n), pv: new Float32Array(n), hold: new Float32Array(n), target: new Float32Array(n) };
-      }
-    }
-    const vz = this._vz;
-
-    this._kick = (this._kick || 0) * Math.exp(-dt * 7);
-    this._beatT = (this._beatT || 0) - dt;
-    if (playing && this._beatT <= 0) { this._beatT = 60 / (100 + Math.random() * 30); this._kick = 1; }
-    this._acc = (this._acc || 0) + dt;
-    const resample = this._acc > 0.045;
-    if (resample) this._acc = 0;
-
-    for (let i = 0; i < n; i++) {
-      const x = i / (n - 1);
-      if (resample) {
-        vz.target[i] = playing
-          ? clamp(this._env[i] * (0.25 + 0.75 * Math.random() ** 1.6) + this._kick * Math.max(0, 1 - x * 2.5) * 0.5 * this._env[i])
-          : 0;
-      }
-      const tg = vz.target[i];
-      if (tg > vz.h[i]) vz.h[i] = tg;
-      else vz.h[i] = Math.max(tg, vz.h[i] - dt * 1.6);
-      if (vz.h[i] >= vz.peak[i]) { vz.peak[i] = vz.h[i]; vz.pv[i] = 0; vz.hold[i] = 0.3; }
-      else if (vz.hold[i] > 0) vz.hold[i] -= dt;
-      else { vz.pv[i] += dt * 0.9; vz.peak[i] = Math.max(vz.h[i], vz.peak[i] - vz.pv[i] * dt); }
-    }
-
     const ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const cap = 1.6, gap = 2, top = h - cap - gap;
-    const off = (w - n * step) / 2 + (step - bw) / 2;
-    for (let i = 0; i < n; i++) {
-      const x = off + i * step;
-      const played = (x + bw / 2) / w <= frac;
-      const bh = Math.max(2, top * vz.h[i]);
-      ctx.fillStyle = played ? `rgba(${this._theme.accent},.88)` : `rgba(${this._theme.fg},.36)`;
+    // same geometry as the MA player: a 2px rounded bar every 3px, the loudest bin per bar
+    const STEP = 3, BAR = 2, MIN = 2;
+    const n = Math.ceil(w / STEP);
+    const cut = shown * w;
+    ctx.lineWidth = BAR;
+    ctx.lineCap = 'round';
+    for (const played of [false, true]) {
+      ctx.strokeStyle = `rgba(${this._theme.fg},${played ? 1 : 0.3})`;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, h - bh, bw, bh, 1.2); else ctx.rect(x, h - bh, bw, bh);
-      ctx.fill();
-      if (vz.peak[i] > 0.02) {
-        ctx.fillStyle = played ? `rgba(${this._theme.accent},.95)` : `rgba(${this._theme.fg},.6)`;
-        ctx.fillRect(x - 0.5, h - top * vz.peak[i] - gap - cap, bw + 1, cap);
+      for (let i = 0; i < n; i++) {
+        const x = i * STEP + BAR / 2;
+        if ((x <= cut) !== played) continue;
+        const a = Math.floor((i * bins.length) / n), b = Math.max(a + 1, Math.floor(((i + 1) * bins.length) / n));
+        let v = 0;
+        for (let j = a; j < b; j++) if (bins[j] > v) v = bins[j];
+        const bh = Math.max(MIN, v * h);
+        const y0 = (h - bh) / 2 + BAR / 2, y1 = (h - bh) / 2 + Math.max(BAR / 2, bh - BAR / 2);
+        ctx.moveTo(x, y0); ctx.lineTo(x, y1);
       }
+      ctx.stroke();
     }
+  }
+
+  // copy the position of the regular multiroom button and of the divider before the power
+  // button onto their unblurred stand-ins (layout is the same, only the content is blurred)
+  _placeRoomsOff() {
+    const e = this._els;
+    if (!e.roomsOff || !e.rooms) return;
+    const base = e.card.getBoundingClientRect();
+    const put = (src, dst) => {
+      const r = src.getBoundingClientRect();
+      if (!r.width) return;
+      // absolute positions start inside the card border
+      Object.assign(dst.style, {
+        left: `${r.left - base.left - e.card.clientLeft}px`, top: `${r.top - base.top - e.card.clientTop}px`,
+        width: `${r.width}px`, height: `${r.height}px`,
+      });
+    };
+    put(e.rooms, e.roomsOff);
+    if (e.pwDiv) put(e.pwDiv, e.roomsOffDiv);
   }
 
   _hasPower() { return !!this._config.power_entity && this._config.show_power !== false; }
@@ -707,12 +947,15 @@ class MaMiniPlayerCard extends HTMLElement {
     btn.classList.toggle('pending', this._pwPending != null);
     btn.title = this._name(this._config.power_entity);
     this._els.card.classList.toggle('off', !on);
-    if (!on && this._panel) this._togglePanel(this._panel);
+    if (!on) requestAnimationFrame(() => this._placeRoomsOff());
+    if (!on && this._panel && this._panel !== 'rooms') this._togglePanel(this._panel);
   }
 
   _togglePower() {
     const id = this._config.power_entity;
     const turnOn = !this._powerOn();
+    // switching the amplifier off also stops this player's music (other rooms keep theirs)
+    if (!turnOn) silencePlayer(this._hass, this._config.entity).catch((e) => this._notify(String(e?.message || e)));
     const domain = id.split('.')[0];
     const svc = turnOn ? 'turn_on' : 'turn_off';
     if (['media_player', 'switch', 'light', 'input_boolean', 'fan'].includes(domain)) this._hass.callService(domain, svc, { entity_id: id });
@@ -721,6 +964,58 @@ class MaMiniPlayerCard extends HTMLElement {
     clearTimeout(this._pwT);
     this._pwT = setTimeout(() => { this._pwPending = null; this._updatePower(); }, 20000);
     this._updatePower();
+  }
+
+  // favorite state of the playing item, read from Music Assistant on every track change
+  _watchFavorite(uri) {
+    const btn = this._els.fav;
+    if (!btn) return;
+    if (uri !== this._favUri) {
+      this._favUri = uri;
+      this._fav = null;
+      if (uri && uri.includes('://') && this._maAvailable()) {
+        this._favorite().then((r) => { if (this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
+      }
+    }
+    this._paintFavorite();
+  }
+
+  _paintFavorite() {
+    const btn = this._els.fav;
+    btn.hidden = this._fav == null;
+    btn.classList.toggle('on', !!this._fav);
+  }
+
+  async _toggleFavorite() {
+    if (this._fav == null) return;
+    const want = !this._fav;
+    this._fav = want; this._paintFavorite();
+    try {
+      await this._favorite(want);
+    } catch (e) {
+      this._fav = !want; this._paintFavorite();
+      this._notify(String(e?.message || e));
+    }
+  }
+
+  // read (want undefined) or set the favorite state of what is playing
+  async _favorite(want) {
+    if (this._companion()) {
+      const msg = { type: 'maestro_cards/player/favorite', entity_id: this._config.entity };
+      if (want !== undefined) msg.favorite = want;
+      return this._hass.callWS(msg);
+    }
+    const ma = this._maClient();
+    const uri = this._shown()?.attributes.media_content_id;
+    const item = await ma.cmd('music/item_by_uri', { uri });
+    if (want === undefined) return { favorite: !!item?.favorite };
+    if (want) await ma.cmd('music/favorites/add_item', { item: uri });
+    else {
+      const lib = item?.provider === 'library' ? item
+        : await ma.cmd('music/get_library_item', { media_type: item.media_type, item_id: item.item_id, provider_instance_id_or_domain: item.provider });
+      if (lib?.item_id != null) await ma.cmd('music/favorites/remove_item', { media_type: item.media_type, library_item_id: lib.item_id });
+    }
+    return { favorite: want };
   }
 
   _scheduleInfo(uri) {
@@ -805,7 +1100,8 @@ class MaMiniPlayerCard extends HTMLElement {
     this._lyIdx = -1;
     const chips = (i.genres || []).length ? `<div class="chips">${i.genres.slice(0, 8).map((g) => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : '';
     const links = (i.links || []).length ? `<div class="links">${i.links.slice(0, 6).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.type || 'link')}</a>`).join('')}</div>` : '';
-    body.scrollTop = 0;
+    const scroller = body.parentElement;
+    scroller.scrollTop = 0;
     if (this._infoTab === 'lyrics') {
       const lrc = parseLrc(i.lrc_lyrics);
       if (lrc.length) {
@@ -815,8 +1111,8 @@ class MaMiniPlayerCard extends HTMLElement {
           el.onclick = () => this._call('media_seek', { seek_position: Math.max(0, Math.round(lrc[+el.dataset.n].t)) });
         });
         const pause = () => { this._lyHold = Date.now() + 4000; };
-        body.addEventListener('wheel', pause, { passive: true });
-        body.addEventListener('touchstart', pause, { passive: true });
+        scroller.onwheel = pause;
+        scroller.ontouchstart = pause;
       } else body.textContent = i.lyrics || '';
     } else if (this._infoTab === 'artist') body.innerHTML = `${esc(i.artist_description)}${chips}${links}`;
     else if (this._infoTab === 'album') body.innerHTML = `${esc([i.album_description, i.album_review].filter(Boolean).join('\n\n'))}${i.label ? `<div class="chips"><span class="chip">${esc(i.label)}</span></div>` : ''}`;
@@ -835,11 +1131,39 @@ class MaMiniPlayerCard extends HTMLElement {
     const el = body.querySelector(`.ly[data-n="${idx}"]`);
     if (!el) return;
     el.classList.add('cur');
-    if (Date.now() > (this._lyHold || 0)) body.scrollTo({ top: el.offsetTop - body.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
+    const scroller = body.parentElement;
+    if (Date.now() > (this._lyHold || 0)) scroller.scrollTo({ top: el.offsetTop - scroller.clientHeight / 2 + el.offsetHeight / 2, behavior: 'smooth' });
   }
 
   _notify(message) {
     this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message }, bubbles: true, composed: true }));
+  }
+
+  // next track; with shuffle on at the last queue item MA has nothing left to shuffle,
+  // so jump to a random other item instead of stopping
+  async _next() {
+    try {
+      if (this._companion()) {
+        const r = await this._hass.callWS({ type: 'maestro_cards/player/queue/next', entity_id: this._config.entity });
+        if (r?.random) return;
+        this._call('media_next_track');
+        return;
+      }
+      const a = this._state()?.attributes || {};
+      if (a.shuffle && a.repeat !== 'one' && this._maAvailable()) {
+        const ma = this._maClient();
+        const queueId = a.active_queue || await this._maPlayerId(ma);
+        const q = await ma.cmd('player_queues/get', { queue_id: queueId });
+        const count = +q?.items || 0, idx = q?.current_index;
+        if (!q?.is_dynamic && idx != null && count > 1 && idx >= count - 1) {
+          let target = Math.floor(Math.random() * (count - 1));
+          if (target >= idx) target += 1;
+          await ma.cmd('player_queues/play_index', { queue_id: queueId, index: target });
+          return;
+        }
+      }
+    } catch (_) { /* fall back to the plain service */ }
+    this._call('media_next_track');
   }
 
   _queueToggle(attr, data) {
@@ -858,7 +1182,7 @@ class MaMiniPlayerCard extends HTMLElement {
   async _checkDynamic(force) {
     const st = this._state();
     const q = st?.attributes.active_queue;
-    const key = `${q}|${st?.attributes.media_content_id}`;
+    const key = `${q}|${st?.attributes.media_content_id}|${st?.state}|${st?.attributes.media_title}`;
     if (!q || !this._active || !this._maAvailable()) { this._dynKey = null; this._setDynamic(false); return; }
     if (!force && key === this._dynKey) return;
     if (!force) {
@@ -880,6 +1204,8 @@ class MaMiniPlayerCard extends HTMLElement {
   _applyRadio() {
     const radio = !!(this._dynamic || this._live);
     this._els.card.classList.toggle('radio', radio);
+    // a single live stream (e.g. a Pandora station) has nothing to skip to
+    this._els.card.classList.toggle('noskip', !!this._live && !this._dynamic && this._queueLen === 1);
   }
 
   _muteAll() {
@@ -946,26 +1272,27 @@ class MaMiniPlayerCard extends HTMLElement {
 
   _renderSources() {
     const t = this._t;
-    const tabs = this._config.source_tabs.filter((x) => TABS[x]);
+    const tabs = this._tabList();
     if (!tabs.includes(this._tab)) this._tab = tabs[0];
     this._els.panel.innerHTML = `
-      <div class="wheel" id="wheel"><div class="wpad"></div>${tabs.map((ty) => `<button class="wtab" data-tab="${ty}">${esc(t[ty] || ty)}</button>`).join('')}<div class="wpad"></div></div>
+      <div class="wheel" id="wheel"><div class="wpad"></div>${tabs.map((ty) => `<button class="wtab" data-tab="${esc(ty)}">${esc(this._tabLabel(ty))}</button>`).join('')}<div class="wpad"></div></div>
       <div class="vline"></div>
-      <div class="tiles" id="libList"></div>`;
+      <div class="tiles" id="libList"></div>
+      <div class="crumb" id="libCrumb" hidden><span class="crumb-name"></span><button class="btn xs crumb-back" title="${esc(t.back)}">${svg(BACK_P)}</button></div>`;
     this._bindClose();
     const wheel = this.shadowRoot.getElementById('wheel');
     const items = [...wheel.querySelectorAll('.wtab')];
     const paint = () => {
-      const r = wheel.getBoundingClientRect();
-      const cy = r.top + r.height / 2;
+      const half = Math.max(1, wheel.clientHeight / 2);
       let best = null, bd = Infinity;
       for (const el of items) {
-        const er = el.getBoundingClientRect();
-        const d = (er.top + er.height / 2 - cy) / er.height;
-        const ad = Math.abs(d);
-        el.style.transform = `rotateX(${clamp(-d * 24, -75, 75)}deg) scale(${1 - Math.min(ad, 3) * 0.07})`;
-        el.style.opacity = String(clamp(1 - ad * 0.3, 0.1, 1));
-        if (ad < bd) { bd = ad; best = el; }
+        const off = el.offsetTop + el.offsetHeight / 2 - wheel.scrollTop - wheel.clientHeight / 2;
+        // distance relative to half the wheel height: 0 = centre, 1 = edge
+        const n = clamp(off / half, -1, 1);
+        const an = Math.abs(n);
+        el.style.transform = `rotateX(${-n * 55}deg) scale(${1 - an * 0.18})`;
+        el.style.opacity = String(clamp(1 - an * 0.8, 0.15, 1));
+        if (Math.abs(off) < bd) { bd = Math.abs(off); best = el; }
       }
       items.forEach((el) => el.classList.toggle('on', el === best));
       return best;
@@ -992,6 +1319,101 @@ class MaMiniPlayerCard extends HTMLElement {
       paint();
     });
     this._loadLib(this._tab);
+    const wantsSources = this._config.provider_tabs !== false || (this._config.source_tabs || []).some((x) => x.startsWith(PROV));
+    if (wantsSources && this._providers === undefined) {
+      this._providers = null;
+      this._fetchProviders().then((list) => {
+        // empty (MA still starting, error): ask again the next time the library opens
+        this._providers = list.length ? list : undefined;
+        if (list.length && this._panel === 'src') this._renderSources();
+      });
+    }
+  }
+
+  // Wheel tabs in the order of the "Tabs" list. Music Assistant sources (prov:<instance>)
+  // sit where the user put them; while the list names none, all sources are added at the end.
+  _tabList() {
+    const listed = this._config.source_tabs || [];
+    const have = new Set((this._providers || []).map((p) => PROV + p.instance_id));
+    const tabs = listed.filter((x) => TABS[x] || have.has(x));
+    if (!listed.some((x) => x.startsWith(PROV)) && this._config.provider_tabs !== false) {
+      for (const id of have) if (!tabs.includes(id)) tabs.push(id);
+    }
+    return tabs;
+  }
+
+  _tabLabel(ty) {
+    if (ty.startsWith(PROV)) return (this._providers || []).find((p) => PROV + p.instance_id === ty)?.name || ty.slice(PROV.length);
+    return this._t[ty] || ty;
+  }
+
+  async _fetchProviders() {
+    try {
+      if (this._companion()) return await this._hass.callWS({ type: 'maestro_cards/player/providers', entity_id: this._config.entity });
+      const all = await this._maClient().cmd('providers', {});
+      return (all || [])
+        .filter((p) => p.type === 'music' && p.domain !== 'builtin' && p.available !== false && (p.supported_features || []).includes('browse'))
+        .map((p) => ({ instance_id: p.instance_id, domain: p.domain, name: p.name || p.domain }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async _browse(path) {
+    if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/browse', entity_id: this._config.entity, path });
+    const base = (this._config.ma_url || '').replace(/\/+$/, '');
+    const items = await this._maClient().cmd('music/browse', { path });
+    return (items || []).map((o) => {
+      const im = (o.metadata?.images || []).find((x) => ['thumb', 'front'].includes(x.type)) || o.image;
+      const image = !im?.path ? null : im.path.startsWith('http') ? im.path
+        : base ? `${base}/imageproxy?path=${encodeURIComponent(im.path)}&provider=${encodeURIComponent(im.provider || '')}` : null;
+      return { ...o, image };
+    });
+  }
+
+  // one tab per Music Assistant source: browse its folders, with our own back stack
+  async _loadBrowse(tab) {
+    const list = this.shadowRoot.getElementById('libList');
+    const t = this._t;
+    const stack = ((this._browseStack ||= {})[tab] ||= [`${tab.slice(PROV.length)}://`]);
+    const names = ((this._browseNames ||= {})[tab] ||= ['']);
+    const path = stack[stack.length - 1];
+    const nav = {
+      open: (it) => { stack.push(it.path); names.push(it.name || ''); this._loadBrowse(tab); },
+      back: () => { if (stack.length > 1) { stack.pop(); names.pop(); } this._loadBrowse(tab); },
+    };
+    this._crumb(stack.length > 1 ? names.slice(1).join(' / ') : null, nav.back);
+    const show = (items) => {
+      if (this._tab !== tab || this._panel !== 'src') return;
+      const shown = items.filter((x) => !(x.media_type === 'folder' && (x.name === '..' || !x.path)));
+      // folders first, then the rest in Music Assistant's order
+      shown.sort((a, b) => (b.media_type === 'folder') - (a.media_type === 'folder'));
+      this._renderLib(list, shown, nav);
+    };
+    const key = `${tab}|${path}`;
+    const cached = this._libCache[key];
+    if (cached && Date.now() - cached.ts < 5 * 60 * 1000) return show(cached.items);
+    if (!cached) list.innerHTML = `<div class="msg">${t.loading}</div>`;
+    try {
+      const prefix = `${tab.slice(PROV.length)}://`;
+      const items = (await this._browse(path)).map((x) => (String(x.uri || '').startsWith(prefix) && x.media_type === 'track'
+        ? { ...x, name: String(x.name || '').replace(/\.(mp3|flac|m4a|mp4|aac|ogg|oga|opus|wav|wma|aiff?|alac|ape|dsf)$/i, '') } : x));
+      // files MA has not imported yet: no artwork until the background sync (started by the
+      // backend) finishes, so look again a few times while this folder stays open
+      const pending = items.some((x) => String(x.uri || '').startsWith(prefix) && ['track', 'album', 'artist', 'playlist'].includes(x.media_type));
+      const tries = (this._syncTries ||= {});
+      tries[key] = pending ? (tries[key] || 0) + 1 : 0;
+      this._libCache[key] = { ts: pending ? 0 : Date.now(), items };
+      show(items);
+      if (pending && tries[key] <= 6) {
+        setTimeout(() => {
+          if (this._tab === tab && this._panel === 'src' && stack[stack.length - 1] === path) this._loadBrowse(tab);
+        }, 10000);
+      }
+    } catch (err) {
+      if (this._tab === tab) list.innerHTML = `<div class="msg">${t.error}<br><small>${esc(err?.message || err)}</small></div>`;
+    }
   }
 
   async _entryId() {
@@ -1023,7 +1445,22 @@ class MaMiniPlayerCard extends HTMLElement {
     return res?.response?.items || [];
   }
 
+  // folder path + back button in the panel corner (null hides it)
+  _crumb(label, back) {
+    const el = this.shadowRoot.getElementById('libCrumb');
+    if (!el) return;
+    el.hidden = label == null;
+    this._els.panel.classList.toggle('nested', label != null);
+    if (label == null) return;
+    const name = el.querySelector('.crumb-name');
+    name.textContent = label;
+    name.title = label;
+    el.querySelector('.crumb-back').onclick = (e) => { e.stopPropagation(); back(); };
+  }
+
   async _loadLib(tab) {
+    if (tab.startsWith(PROV)) return this._loadBrowse(tab);
+    this._crumb(null);
     const list = this.shadowRoot.getElementById('libList');
     const t = this._t;
     const cached = this._libCache[tab];
@@ -1042,40 +1479,79 @@ class MaMiniPlayerCard extends HTMLElement {
     }
   }
 
-  _renderLib(list, items) {
+  _renderLib(list, items, nav) {
     if (!items.length) { list.innerHTML = `<div class="msg">${this._t.empty}</div>`; return; }
     list.scrollLeft = 0;
     list.innerHTML = items.map((it, i) => {
       const img = typeof it.image === 'string' ? it.image : it.image?.path;
       const sub = (it.artists || []).map((x) => x.name).filter(Boolean).join(', ') || it.owner || it.album?.name || (this._t[it.media_type] || '');
+      const folder = it.media_type === 'folder';
+      const icon = folder ? FOLDER_P : P.note;
+      // folders can be played as a whole (Music Assistant queues every track inside, sub-folders too)
+      const fplay = folder && it.uri && it.is_playable !== false ? `<button class="fplay" title="${esc(this._t.playFolder)}">${svg(P.play)}</button>` : '';
       return `<div class="tile ${esc(it.media_type)}" data-i="${i}" title="${esc(it.name)}">
-        <div class="cover" ${img ? `style="background-image:url('${esc(this._url(img))}')"` : ''}>${img ? '' : svg(P.note)}</div>
+        <div class="cover" ${img ? `style="background-image:url('${esc(this._url(img))}')"` : ''}>${img ? '' : svg(icon)}${fplay}</div>
         <div class="t-name">${esc(it.name)}</div><div class="t-sub">${esc(sub)}</div>
       </div>`;
     }).join('');
+    const tracks = items.filter((x) => x.media_type === 'track' && x.uri);
+    const play = (data) => {
+      const call = (d) => this._hass.callService('music_assistant', 'play_media', { entity_id: this._config.entity, enqueue: 'replace', ...d });
+      // older Home Assistant versions do not know start_item: retry without it
+      call(data).catch((e) => {
+        if (!data.start_item) { this._notify(String(e?.message || e)); return; }
+        const { start_item, ...rest } = data;
+        call(rest).catch((e2) => this._notify(String(e2?.message || e2)));
+      });
+      this._togglePanel('src');
+    };
     list.querySelectorAll('.tile').forEach((el) => {
+      const it = items[+el.dataset.i];
+      const fp = el.querySelector('.fplay');
+      if (fp) fp.onclick = (e) => { e.stopPropagation(); play({ media_id: it.uri }); };
       el.onclick = () => {
-        const it = items[+el.dataset.i];
-        this._hass.callService('music_assistant', 'play_media', {
-          entity_id: this._config.entity, media_id: it.uri, media_type: it.media_type, enqueue: 'replace',
-        });
-        this._togglePanel('src');
+        if (it.media_type === 'folder' && nav) { nav.open(it); return; }
+        const at = tracks.indexOf(it);
+        if (at >= 0 && tracks.length > 1) {
+          // queue every track of this list, starting from the clicked one; the rest follow
+          // (wrapping around), and start_item keeps the clicked track first even with shuffle on
+          const uris = tracks.map((x) => x.uri);
+          play({ media_id: [...uris.slice(at), ...uris.slice(0, at)], start_item: it.uri });
+          return;
+        }
+        const data = { media_id: it.uri };
+        if (PLAY_TYPES.includes(it.media_type)) data.media_type = it.media_type;
+        play(data);
       };
     });
   }
 
-  _maPlayers() {
-    if (Array.isArray(this._config.players)) return this._config.players.filter((id) => this._state(id));
-    const ents = this._hass.entities || {};
+  // Music Assistant players (sorted, main first); recomputed only when the entity list changes
+  _maCandidates(hass = this._hass) {
     const main = this._config.entity;
-    return Object.keys(this._hass.states)
+    // an explicit list (card or shared settings): the main player always comes first
+    if (Array.isArray(this._config.players)) return [main, ...this._config.players.filter((id) => id !== main)];
+    const states = hass.states, ents = hass.entities || {};
+    const keyN = Object.keys(states).length;
+    const m = this._candMemo;
+    if (m && m.ents === ents && m.n === keyN && m.main === main) return m.ids;
+    const ids = Object.keys(states)
       .filter((id) => id.startsWith('media_player.'))
       .filter((id) => {
-        const a = this._hass.states[id].attributes;
+        const a = states[id].attributes;
         return id === main || ents[id]?.platform === 'music_assistant' || 'mass_player_type' in a || a.app_id === 'music_assistant';
       })
-      .filter((id) => !ents[id]?.hidden && (id === main || !['unavailable', 'unknown'].includes(this._hass.states[id].state)))
-      .sort((x, y) => (x === main ? -1 : y === main ? 1 : this._name(x).localeCompare(this._name(y))));
+      .filter((id) => !ents[id]?.hidden)
+      .sort((x, y) => (x === main ? -1 : y === main ? 1 : (states[x].attributes.friendly_name || x).localeCompare(states[y].attributes.friendly_name || y)));
+    this._candMemo = { ents, n: keyN, main, ids };
+    return ids;
+  }
+
+  _maPlayers() {
+    const main = this._config.entity;
+    const ids = this._maCandidates();
+    if (Array.isArray(this._config.players)) return ids.filter((id) => this._state(id));
+    return ids.filter((id) => this._state(id) && (id === main || !['unavailable', 'unknown'].includes(this._state(id).state)));
   }
   _name(id) { return this._state(id)?.attributes.friendly_name || id; }
 
@@ -1084,28 +1560,28 @@ class MaMiniPlayerCard extends HTMLElement {
     return g.length > 1 ? g : [];
   }
 
-  _othersPlaying() {
+  _othersPlaying(players = this._maPlayers()) {
     if (!this._hass) return false;
     const main = this._config.entity;
-    return this._maPlayers().some((id) => id !== main && this._state(id)?.state === 'playing');
+    return players.some((id) => id !== main && this._state(id)?.state === 'playing');
   }
 
-  async _detachMain() {
+  // leave the group from a single-room card: as leader, release the other players
+  // (this player keeps its music); as a member, this player leaves the group
+  async _unlink() {
     const main = this._config.entity;
     const g = this._group(main);
-    const others = g.filter((x) => x !== main);
-    if (!others.length) return;
-    if (g[0] !== main) { this._call('unjoin', {}, main); return; }
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
-      for (const id of others) await this._call('unjoin', {}, id);
-      await wait(600);
-      const target = others[0];
-      await this._hass.callService('music_assistant', 'transfer_queue', { entity_id: target, source_player: main, auto_play: true });
-      if (others.length > 1) { await wait(1200); await this._call('join', { group_members: others.slice(1) }, target); }
+      if (g[0] === main) { for (const id of g.filter((x) => x !== main)) await this._call('unjoin', {}, id); }
+      else await this._call('unjoin', {}, main);
     } catch (e) {
       this._notify(String(e?.message || e));
     }
+  }
+
+  async _detachMain() {
+    if (!this._group(this._config.entity).length) return;
+    try { await silencePlayer(this._hass, this._config.entity); } catch (e) { this._notify(String(e?.message || e)); }
   }
 
   _renderRooms() {
@@ -1133,11 +1609,18 @@ class MaMiniPlayerCard extends HTMLElement {
     this._els.panel.querySelectorAll('.room').forEach((row) => {
       const id = row.dataset.id;
       const link = row.querySelector('.link');
-      link.onclick = () => {
+      link.onclick = async () => {
         if (id === main) { if (this._group(main).length) this._detachMain(); return; }
         const members = this._state(main)?.attributes.group_members || [];
         if (members.includes(id)) { this._call('unjoin', {}, id); return; }
-
+        // a powered-off room is switched on first, then joined, so it starts playing at once
+        const pe = this._powerFor(id);
+        if (pe && !this._entityOn(pe)) {
+          row.classList.add('waking');
+          const ok = await this._powerOnAndWait(pe);
+          row.classList.remove('waking');
+          if (!ok) { this._notify(`${this._name(pe)}: ${this._t.noPower}`); return; }
+        }
         Promise.resolve(this._call('join', { group_members: [id] }, main)).catch(() => {});
         setTimeout(() => {
           if (!(this._state(main)?.attributes.group_members || []).includes(id)) {
@@ -1150,6 +1633,7 @@ class MaMiniPlayerCard extends HTMLElement {
         const pe = this._powerFor(id);
         if (!pe) return;
         const on = this._entityOn(pe), dom = pe.split('.')[0];
+        if (on) silencePlayer(this._hass, id).catch((e) => this._notify(String(e?.message || e)));
         this._hass.callService(['media_player', 'switch', 'light', 'input_boolean', 'fan'].includes(dom) ? dom : 'homeassistant', on ? 'turn_off' : 'turn_on', { entity_id: pe });
       };
       const sl = row.querySelector('.slider.vol');
@@ -1174,6 +1658,17 @@ class MaMiniPlayerCard extends HTMLElement {
     });
     this._updateRooms();
     loadPowerMap(this._hass).then((m) => { this._powerMap = m; this._updateRooms(); });
+  }
+
+  // switch a power entity on and wait (max 15 s) until Home Assistant reports it on
+  async _powerOnAndWait(pe) {
+    const dom = pe.split('.')[0];
+    this._hass.callService(['media_player', 'switch', 'light', 'input_boolean', 'fan'].includes(dom) ? dom : 'homeassistant', 'turn_on', { entity_id: pe });
+    for (let i = 0; i < 60; i++) {
+      if (this._entityOn(pe)) return true;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return this._entityOn(pe);
   }
 
   _powerFor(id) {
@@ -1223,7 +1718,13 @@ class MaMiniPlayerCard extends HTMLElement {
       }
       const now = row.querySelector('.rnow');
       if (now) {
-        const active = ['playing', 'paused', 'buffering'].includes(st.state) && (a.media_title || a.media_content_id);
+        // own controls only when this room plays its own music: not when it is synced in a
+        // group (with the main player or as a follower of another room) or plays the same track
+        const g = a.group_members || [];
+        const ma = this._state()?.attributes || {};
+        const synced = group.includes(id) || (g.length > 1 && g[0] !== id);
+        const same = !!a.media_content_id && a.media_content_id === ma.media_content_id && a.media_title === ma.media_title;
+        const active = hasMedia(st) && !synced && !same;
         now.hidden = !active;
         if (active) {
           const play = st.state === 'playing' ? svg(P.pause) : svg(P.play);
@@ -1242,7 +1743,7 @@ class MaMiniPlayerCard extends HTMLElement {
       const st = this._state(id);
       if (!st) return;
       const seek = now.querySelector('.rseek');
-      const dur = +st.attributes.media_duration || 0;
+      const dur = this._duration(st.attributes);
       seek.classList.toggle('live', !dur);
       if (this._roomSeek?.id === id) return;
       this._setSlider(seek, dur ? clamp(this._position(st) / dur) : 1);
@@ -1270,8 +1771,17 @@ class MaMiniPlayerCard extends HTMLElement {
   }
 
   async _queueIsDynamic(queueId) {
-    if (this._companion()) return !!(await this._hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: this._config.entity }))?.is_dynamic;
-    return !!(await this._maClient().cmd('player_queues/get', { queue_id: queueId }))?.is_dynamic;
+    const q = this._companion()
+      ? await this._hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: this._config.entity })
+      : await this._maClient().cmd('player_queues/get', { queue_id: queueId });
+    this._queueLen = +q?.items || 0;
+    const upd = +q?.elapsed_time_last_updated || 0;
+    this._qPos = q?.elapsed_time == null ? null : {
+      uri: this._state()?.attributes.media_content_id,
+      elapsed: +q.elapsed_time,
+      at: upd ? upd * 1000 : Date.now(),
+    };
+    return !!q?.is_dynamic;
   }
 
   _maClient() {
@@ -1361,7 +1871,7 @@ class MaMiniPlayerCard extends HTMLElement {
     };
     $('prePrev').onclick = () => step(-1);
     $('preNext').onclick = () => step(1);
-    this._els.panel.querySelectorAll('.band').forEach((b) => {
+    host.querySelectorAll('.band').forEach((b) => {
       const i = +b.dataset.b;
       const vs = b.querySelector('.vs');
       const setFromFrac = (f) => {
@@ -1473,6 +1983,8 @@ class MaMiniPlayerCard extends HTMLElement {
       this._eq.preamp = clamp(Math.round((peq?.preamp || 0) * 10) / 10, -EQ_MAX, EQ_MAX);
       this._eq.enabled = !!(this._dsp.enabled && (!peq || peq.enabled));
       this._dspLoaded = true;
+      // what saving the loaded state would send: going back to it later is not a change
+      this._dspSig = JSON.stringify(this._dspConfig());
       this._eqStatus(this._name(this._config.entity));
       this._syncEq();
     } catch (e) {
@@ -1480,14 +1992,16 @@ class MaMiniPlayerCard extends HTMLElement {
     }
   }
 
+  // Music Assistant restarts the stream on every DSP change (the DSP runs in its ffmpeg
+  // chain), which is heard as a short gap. Apply a burst of edits (preset clicks, slider
+  // drags) once, after the user pauses, and never re-send an unchanged config.
   _queueSave() {
     clearTimeout(this._saveT);
-    this._saveT = setTimeout(() => this._saveDsp(), 500);
+    this._saveT = setTimeout(() => { this._saveT = null; this._saveDsp(); }, 2000);
   }
 
-  async _saveDsp() {
-    const t = this._t;
-    if (!this._dspLoaded) return;
+  // full DSP config for Music Assistant: our parametric EQ merged into the player's filters
+  _dspConfig() {
     const base = this._dsp || {};
     const filters = base.filters || [];
     const old = filters.find((f) => f.type === 'parametric_eq');
@@ -1500,21 +2014,32 @@ class MaMiniPlayerCard extends HTMLElement {
         frequency: f, q: Math.round(EQ_Q[i] * 1000) / 1000, gain: this._eq.gains[i], type: 'peak', enabled: true, channel: 'ALL',
       })),
     };
-    const config = {
-      enabled: this._eq.enabled || filters.some((f) => f !== old && f.enabled),
+    return {
       output_gain: 0,
       ...base,
+      // DSP on while our EQ or any other filter of the player is on
+      enabled: this._eq.enabled || filters.some((f) => f !== old && f.enabled),
       filters: old ? filters.map((f) => (f === old ? peq : f)) : [...filters, peq],
     };
-    if (this._eq.enabled) config.enabled = true;
+  }
+
+  async _saveDsp() {
+    const t = this._t;
+    if (!this._dspLoaded) return;
+    const config = this._dspConfig();
+    const sig = JSON.stringify(config);
+    if (sig === this._dspSig) return;
+    this._eqStatus(t.applying);
     try {
       await this._dspSave(config);
       this._dsp = config;
+      this._dspSig = sig;
       this._eqStatus(this._name(this._config.entity));
     } catch (e) {
       this._eqStatus(`${t.error}: ${e?.message || e}`);
     }
   }
+
 }
 
 const BADGE_STYLE = `
@@ -1526,7 +2051,7 @@ const BADGE_STYLE = `
   background:var(--mmp-card-bg);border:1px solid rgba(var(--mmp-fg-rgb),.18);box-shadow:var(--ha-card-box-shadow,none);
   font-family:var(--ha-font-family-body,inherit);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .bg{position:absolute;inset:-6px;z-index:-2;background:var(--mmp-bg) center/cover no-repeat;filter:blur(3px) saturate(1.1)}
-.b::before{content:'';position:absolute;inset:0;z-index:-1;background:rgba(var(--mmp-shade-rgb),var(--mmp-shade-top))}
+.b::before{content:'';position:absolute;inset:0;z-index:-1;background:rgba(var(--mmp-shade-rgb),calc(var(--mmp-shade-top) + .25))}
 .art{position:relative;flex:none;width:30px;height:30px;cursor:pointer}
 .seek{position:absolute;left:0;right:0;bottom:0;height:3px;pointer-events:none;z-index:2}
 .seek .rail{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:rgba(var(--mmp-fg-rgb),.2)}
@@ -1541,7 +2066,6 @@ const BADGE_STYLE = `
 .t,.a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .t{font-size:12px;font-weight:600}
 .t,.a{text-shadow:0 1px 3px rgba(0,0,0,.5)}
-.b::before{background:rgba(var(--mmp-shade-rgb),calc(var(--mmp-shade-top) + .25))}
 .a{font-size:10.5px;opacity:.7}
 .bb{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:0;padding:0;background:none;color:inherit;cursor:pointer;transition:background .15s,transform .1s}
 .bb:hover{background:rgba(var(--mmp-fg-rgb),.15)}
@@ -1587,7 +2111,7 @@ class MaMiniPlayerBadge extends HTMLElement {
   setConfig(config) {
     if (!config?.entity) throw new Error('Please define "entity"');
     this._raw = config;
-    this._configure();
+    if (this._settingsDone) this._configure();
   }
 
   _configure() {
@@ -1597,13 +2121,31 @@ class MaMiniPlayerBadge extends HTMLElement {
   }
 
   set hass(h) {
+    const prev = this._hass;
     this._hass = h;
     if (!this._settingsReq) {
-      this._settingsReq = loadSettings(h).then((st) => { if (st) { this._settings = st; this._configure(); } });
+      const done = (st) => {
+        if (this._settingsDone) return;
+        this._settingsDone = true;
+        if (st) this._settings = st;
+        if (this._raw) this._configure();
+      };
+      this._settingsReq = loadSettings(h, this).then(done);
+      setTimeout(() => done(null), 1500);
     }
-
-    if (this._els) this._update();
     if (this._popup) this._popup.card.hass = h;
+    if (!this._els) return;
+    const c = this._config;
+    const lead = (h.states[c.entity]?.attributes.group_members || [])[0];
+    if (prev && prev.states[c.entity] === h.states[c.entity] && (!lead || prev.states[lead] === h.states[lead])
+      && (!c.power_entity || prev.states[c.power_entity] === h.states[c.power_entity])) return;
+    this._update();
+  }
+
+  _settingsChanged(st) {
+    const same = JSON.stringify(withSettings(this._raw, st, 'player')) === JSON.stringify(withSettings(this._raw, this._settings, 'player'));
+    this._settings = st;
+    if (!same && this._settingsDone && this._raw) this._configure();
   }
 
   _openPopup() {
@@ -1651,6 +2193,7 @@ class MaMiniPlayerBadge extends HTMLElement {
       ev.stopPropagation();
       const id = c.power_entity, on = this._powerOn(), dom = id.split('.')[0];
       const svc = on ? 'turn_off' : 'turn_on';
+      if (on) silencePlayer(this._hass, c.entity).catch(() => {});
       this._hass.callService(['media_player', 'switch', 'light', 'input_boolean', 'fan'].includes(dom) ? dom : 'homeassistant', svc, { entity_id: id });
       this._pending = !on; clearTimeout(this._pT);
       this._pT = setTimeout(() => { this._pending = null; this._update(); }, 20000);
@@ -1676,15 +2219,20 @@ class MaMiniPlayerBadge extends HTMLElement {
     if (this._pending != null && on === this._pending) { this._pending = null; clearTimeout(this._pT); }
     e.b.classList.toggle('off', !on);
     if (e.power) { e.power.classList.toggle('on', on); e.power.classList.toggle('pending', this._pending != null); }
-    const active = ['playing', 'paused', 'buffering'].includes(st.state) && (a.media_title || a.media_content_id);
+    // a synced group member shows what its group leader plays
+    const g = a.group_members || [];
+    const lead = g.length > 1 && g[0] !== st.entity_id ? this._hass.states[g[0]] : null;
+    const src = lead || st, m = src.attributes;
+    const active = hasMedia(src);
     this._active = active;
-    e.b.classList.toggle('playing', st.state === 'playing');
-    e.t.textContent = !on ? (a.friendly_name || '') : active ? (a.media_title || '') : t.nothing;
-    e.a.textContent = !on ? '' : active ? (a.media_artist || a.media_album_name || '') : (a.friendly_name || '');
+    this._src = src.entity_id;
+    e.b.classList.toggle('playing', src.state === 'playing');
+    e.t.textContent = !on ? (a.friendly_name || '') : active ? (m.media_title || '') : t.nothing;
+    e.a.textContent = !on ? '' : active ? (m.media_artist || m.media_album_name || '') : (a.friendly_name || '');
     e.a.hidden = !this._config.show_artist || !on;
-    const playHtml = st.state === 'playing' ? this._icon('pause', svg(P.pause)) : this._icon('play', svg(P.play));
+    const playHtml = src.state === 'playing' ? this._icon('pause', svg(P.pause)) : this._icon('play', svg(P.play));
     if (this._cache.play !== playHtml) { this._cache.play = playHtml; e.play.innerHTML = playHtml; }
-    const pic = active ? (a.entity_picture_local || a.entity_picture) : null;
+    const pic = active ? (m.entity_picture_local || m.entity_picture) : null;
     const bgPic = this._theme?.art ? pic : null;
     if (pic !== this._cache.pic) {
       this._cache.pic = pic;
@@ -1697,10 +2245,11 @@ class MaMiniPlayerBadge extends HTMLElement {
   }
 
   _progress() {
-    const st = this._hass?.states[this._config?.entity];
+    const st = this._hass?.states[this._src || this._config?.entity];
     if (!st || !this._els) return;
     const a = st.attributes;
-    const dur = this._active ? +a.media_duration || 0 : 0;
+    // live streams (radio stations) have no song length to show progress against
+    const dur = this._active && !/:\/\/radio\//.test(a.media_content_id || '') ? +a.media_duration || 0 : 0;
     let pos = +a.media_position || 0;
     if (st.state === 'playing' && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
     const f = this._seekF != null ? this._seekF : dur ? clamp(pos / dur) : (this._active ? 1 : 0);
@@ -1725,23 +2274,56 @@ const EDITOR_TEXT = {
   entity: 'Music Assistant player', show_power: 'Power button (receiver / amplifier)', power_entity: 'Entity for the power button',
   g_buttons: 'Buttons & elements', g_look: 'Appearance', g_sources: 'Sources', g_rooms: 'Multiroom', icons: 'Custom icons', g_conn: 'Connection (advanced)',
   show_previous: '"Previous" button', show_eq: 'DSP button', show_source: 'Sources button', show_multiroom: 'Multiroom button',
-  show_spectrum: 'Spectrum', show_info: 'Track info button (lyrics, artist, album)', sync_group_volume: 'Main volume moves the whole group',
+  show_spectrum: 'Waveform (from Music Assistant)', show_info: 'Track info button (lyrics, artist, album)', sync_group_volume: 'Main volume moves the whole group',
   theme: 'Color scheme', artwork: 'Artwork as background', custom_background: 'Background color', custom_accent: 'Buttons, sliders & spectrum color', custom_text: 'Text color',
   blur: 'Artwork blur', shade_top: 'Overlay at the top', shade_bottom: 'Overlay at the bottom',
   source_tabs: 'Tabs (order = order in the list)', library_limit: 'Items per tab',
-  players: 'Players in multiroom (empty = all Music Assistant players)',
+  provider_tabs: 'Add all Music Assistant sources automatically',
+  h_provider_tabs: 'Used while no source is picked in the Tabs list. Once you add or move a source there, the list decides.',
+  h_source_tabs: 'Music Assistant sources (Pandora, local files…) can be added, moved and removed here too.',
+  players: 'Players you can group with',
   ma_url: 'Music Assistant URL', ma_token: 'Music Assistant token', ma_player_id: 'Music Assistant player id',
   config_entry_id: 'Music Assistant config entry id', ma_addon: 'Music Assistant add-on slug',
   h_power_entity: 'While it is off the player is blurred and only the power button works.',
-  h_players: 'Leave empty to show every available Music Assistant player.',
+  h_players: 'Empty = the players picked in the MAestro integration settings (all Music Assistant players if none are picked there). The button hides by itself while only one player is available.',
+  h_show_multiroom: 'Off: this card controls only its own player, without the multiroom panel.',
   h_icons: 'Path to an image, e.g. /local/ma-player/play.svg. Empty = built-in icon.',
   h_ma_url: 'Only for a standalone Music Assistant server. With the add-on, DSP connects automatically.',
   h_config_entry_id: 'Only if sources fail to load for non-admin users.',
 };
 
 class MaMiniPlayerCardEditor extends HTMLElement {
-  setConfig(config) { this._config = config; this._render(); }
-  set hass(hass) { this._hass = hass; this._render(); }
+  setConfig(config) { this._config = config; this._render(); this._loadSources(); }
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first || !this._form) { this._render(); this._loadSources(); } else this._form.hass = hass;
+  }
+
+  // installed Music Assistant sources, offered as tabs in the "Tabs" list
+  async _loadSources() {
+    const entity = this._config?.entity;
+    if (!this._hass || !entity || this._srcFor === entity) return;
+    this._srcFor = entity;
+    if (!this._hass.config?.components?.includes('maestro_cards')) return;
+    try {
+      const list = await this._hass.callWS({ type: 'maestro_cards/player/providers', entity_id: entity });
+      if (this._srcFor !== entity) return;
+      this._sources = list || [];
+      this._render();
+    } catch (_) { /* no Music Assistant player picked yet */ }
+  }
+
+  _autoTabs() { return [...DEFAULTS.source_tabs, ...(this._sources || []).map((p) => PROV + p.instance_id)]; }
+
+  _tabOptions() {
+    const T = TEXT;
+    const opts = ALL_TABS.map((v) => ({ value: v, label: T[v] || v }));
+    for (const p of this._sources || []) opts.push({ value: PROV + p.instance_id, label: p.name });
+    // a source that is in the list but no longer installed stays visible so it can be removed
+    for (const v of this._config?.source_tabs || []) if (!opts.some((o) => o.value === v)) opts.push({ value: v, label: v.replace(PROV, '') });
+    return opts;
+  }
 
   get _l() { return EDITOR_TEXT; }
 
@@ -1755,7 +2337,7 @@ class MaMiniPlayerCardEditor extends HTMLElement {
       ...(this._powerOnInEditor ? [{ name: 'power_entity', required: true, selector: { entity: { filter: [{ domain: ['media_player', 'switch', 'input_boolean', 'light'] }] } } }] : []),
       { type: 'expandable', name: 'g_buttons', flatten: true, icon: 'mdi:gesture-tap-button', schema: [
         { type: 'grid', name: 'g_buttons_grid', flatten: true, schema: [
-          bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_multiroom'), bool('show_spectrum'), bool('show_info'), bool('sync_group_volume'),
+          bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_spectrum'), bool('show_info'),
         ] },
       ] },
       { type: 'expandable', name: 'g_look', flatten: true, icon: 'mdi:palette', schema: [
@@ -1773,11 +2355,16 @@ class MaMiniPlayerCardEditor extends HTMLElement {
         { name: 'shade_bottom', selector: { number: { min: 0, max: 1, step: 0.05, mode: 'slider' } } },
       ] },
       { type: 'expandable', name: 'g_sources', flatten: true, icon: 'mdi:music-box-multiple', schema: [
-        { name: 'source_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: ALL_TABS.map((v) => ({ value: v, label: T[v] || v })) } } },
+        { name: 'source_tabs', selector: { select: { multiple: true, reorder: true, mode: 'list', options: this._tabOptions() } } },
         { name: 'library_limit', selector: { number: { min: 5, max: 500, step: 5, mode: 'box' } } },
+        { name: 'provider_tabs', selector: { boolean: {} } },
       ] },
       { type: 'expandable', name: 'g_rooms', flatten: true, icon: 'mdi:speaker-multiple', schema: [
-        { name: 'players', selector: { entity: { multiple: true, filter: [{ integration: 'music_assistant', domain: 'media_player' }] } } },
+        bool('show_multiroom'),
+        ...(this._data?.show_multiroom === false ? [] : [
+          { name: 'players', selector: { entity: { multiple: true, filter: [{ integration: 'music_assistant', domain: 'media_player' }] } } },
+          bool('sync_group_volume'),
+        ]),
       ] },
       { type: 'expandable', name: 'icons', icon: 'mdi:image-edit', schema: ICON_KEYS.map((k) => text(k)) },
       { type: 'expandable', name: 'g_conn', flatten: true, icon: 'mdi:lan-connect', schema: [
@@ -1797,6 +2384,8 @@ class MaMiniPlayerCardEditor extends HTMLElement {
     }
     const c = this._config;
     const data = { ...DEFAULTS, ...c, icons: { ...(c.icons || {}) } };
+    // show what the card shows: in automatic mode, the sources follow the regular tabs
+    if (!c.source_tabs && c.provider_tabs !== false) data.source_tabs = this._autoTabs();
     data.show_power = c.show_power ?? !!c.power_entity;
     this._powerOnInEditor = data.show_power;
     const th = resolveTheme(c);
@@ -1810,11 +2399,9 @@ class MaMiniPlayerCardEditor extends HTMLElement {
       data.custom_text ??= th.fg.split(',').map(Number);
     }
     this._data = data;
-    if (Array.isArray(c.shade)) { data.shade_top ??= c.shade[0]; data.shade_bottom ??= c.shade[1]; }
     this._form.hass = this._hass;
     this._form.schema = this._schema();
     this._form.data = data;
-    this._data = data;
   }
 
   _changed(value) {
@@ -1845,25 +2432,14 @@ class MaMiniPlayerCardEditor extends HTMLElement {
         if (Object.keys(icons).length) out.icons = icons;
         continue;
       }
+      // untouched automatic tab list: keep it automatic (new sources keep appearing)
+      if (k === 'source_tabs' && !this._config.source_tabs && JSON.stringify(v) === JSON.stringify(this._autoTabs())) continue;
       if (k in DEFAULTS && JSON.stringify(DEFAULTS[k]) === JSON.stringify(v)) continue;
       out[k] = v;
     }
     this._config = out;
     this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: out }, bubbles: true, composed: true }));
   }
-}
-
-function makeEnvelope(key, n) {
-  const r = mulberry(hash(key || 'ma'));
-  const c1 = 0.22 + r() * 0.15, c2 = c1 + 0.2 + r() * 0.15;
-  const env = [];
-  for (let i = 0; i < n; i++) {
-    const x = i / (n - 1);
-    const e = 0.1 + 0.9 * Math.exp(-((x - c1) ** 2) / (2 * 0.12 ** 2)) + 0.55 * Math.exp(-((x - c2) ** 2) / (2 * 0.1 ** 2)) + 0.25 * (1 - x);
-    const edge = x < 0.05 || x > 0.9 ? 0.3 : 1;
-    env.push(clamp(e * edge * (0.7 + 0.3 * r())));
-  }
-  return env;
 }
 
 window.customBadges = window.customBadges || [];

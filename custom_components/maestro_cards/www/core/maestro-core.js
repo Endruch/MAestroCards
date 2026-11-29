@@ -193,13 +193,34 @@ const withAlpha = (c, a) => {
   return c;
 };
 
-const SETTINGS = { p: null };
+const SETTINGS = { p: null, subs: new Set() };
 
-function loadSettings(hass) {
+// Shared MAestro settings. Resolves with the first value. With an owner (a card), its
+// _settingsChanged(options) is called every time the settings change (no page reload);
+// cards are held weakly, so removed cards are simply dropped.
+function loadSettings(hass, owner) {
   if (!hass?.config?.components?.includes('maestro_cards')) return Promise.resolve(null);
-  if (!SETTINGS.p) SETTINGS.p = hass.callWS({ type: 'maestro_cards/settings' }).then((r) => r?.options || {}).catch(() => null);
+  if (owner && typeof WeakRef === 'function') SETTINGS.subs.add(new WeakRef(owner));
+  if (!SETTINGS.p) {
+    SETTINGS.p = new Promise((resolve) => {
+      let first = true;
+      const once = () => hass.callWS({ type: 'maestro_cards/settings' }).then((r) => resolve(r?.options || {})).catch(() => resolve(null));
+      const sub = hass.connection?.subscribeMessage?.((r) => {
+        const v = r?.options || {};
+        if (first) { first = false; resolve(v); return; }
+        SETTINGS.p = Promise.resolve(v);
+        for (const ref of SETTINGS.subs) {
+          const card = ref.deref();
+          if (!card) { SETTINGS.subs.delete(ref); continue; }
+          try { card._settingsChanged?.(v); } catch (_) { /* keep notifying the others */ }
+        }
+      }, { type: 'maestro_cards/settings/subscribe' });
+      if (sub) sub.catch(once); else once();
+    });
+  }
   return SETTINGS.p;
 }
+
 
 function withSettings(raw, s, kind) {
   if (!s) return raw;
@@ -208,6 +229,7 @@ function withSettings(raw, s, kind) {
     if (c.theme === undefined && s.player_theme) c.theme = s.player_theme;
     if (c.power_entity === undefined && c.show_power !== false && s.power?.[c.entity]) c.power_entity = s.power[c.entity];
     if (!c.players?.length && s.players?.length) c.players = s.players;
+    if (c.show_multiroom === undefined && s.multiroom === false) c.show_multiroom = false;
   } else if (kind === 'thermostat') {
     if (c.theme === undefined && s.thermostat_theme) c.theme = s.thermostat_theme;
     if (!c.thermostats?.length && s.thermostats?.length) c.thermostats = s.thermostats;

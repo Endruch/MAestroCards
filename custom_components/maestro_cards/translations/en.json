@@ -14,16 +14,26 @@
     "step": {
       "init": {
         "title": "MAestro Cards",
-        "description": "Found {players} Music Assistant players and {thermostats} thermostats. Tick the ones the cards should use. Settings made directly in a card always win.",
+        "description": "Found {thermostats} thermostats. Settings made directly in a card always win.",
         "data": {
-          "players": "Players in the multiroom list",
-          "thermostats": "Thermostats in the thermostat list",
           "player_theme": "Default color scheme of the player",
-          "thermostat_theme": "Default color scheme of the thermostat"
+          "thermostat_theme": "Default color scheme of the thermostat",
+          "thermostats": "Thermostats in the thermostat list"
         },
         "data_description": {
-          "players": "Shown in the player's multiroom list. Nothing ticked = all players.",
           "thermostats": "Shown in the thermostat's list of other thermostats. Nothing ticked = all thermostats."
+        }
+      },
+      "multiroom": {
+        "title": "Multiroom",
+        "description": "Found {players} Music Assistant players. Settings made directly in a card always win.",
+        "data": {
+          "multiroom": "Multiroom button in the player",
+          "players": "Players in the multiroom list"
+        },
+        "data_description": {
+          "multiroom": "Turn off when each player card controls a single device. It is hidden anyway while only one player is available.",
+          "players": "Players you can group with. Nothing ticked = all Music Assistant players. Power buttons for the ticked players are set on the next page."
         }
       },
       "power": {
