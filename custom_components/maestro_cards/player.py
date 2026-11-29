@@ -30,6 +30,7 @@ def async_register_player(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_browse)
     websocket_api.async_register_command(hass, ws_favorite)
     websocket_api.async_register_command(hass, ws_waveform)
+    websocket_api.async_register_command(hass, ws_history)
 
 
 def _check(connection: websocket_api.ActiveConnection, entity_id: str, policy: str) -> None:
@@ -51,6 +52,26 @@ def _resolve(hass: HomeAssistant, entity_id: str) -> tuple[Any, str]:
 def _queue_id(hass: HomeAssistant, entity_id: str, player_id: str) -> str:
     state = hass.states.get(entity_id)
     return (state.attributes.get("active_queue") if state else None) or player_id
+
+
+def _source_name(mass: Any, item: Any) -> str | None:
+    """Name of the music source (MA provider) the queue item plays from, e.g. "Pandora"."""
+    item = _plain(item) or {}
+    details = item.get("streamdetails") or {}
+    media = item.get("media_item") or {}
+    instance = details.get("provider")
+    if not instance:
+        # stream not started yet: the item's own provider, or its first real provider mapping
+        instance = media.get("provider")
+        if instance in (None, "library"):
+            maps = media.get("provider_mappings") or []
+            instance = next((m.get("provider_instance") for m in maps if isinstance(m, dict) and m.get("provider_instance")), None)
+    if not instance or instance == "library":
+        return None
+    for prov in getattr(mass, "providers", None) or []:
+        if instance in (prov.instance_id, prov.domain):
+            return prov.name or prov.domain
+    return instance.split("--")[0].replace("_", " ").title()
 
 
 def _plain(value: Any) -> Any:
@@ -112,10 +133,12 @@ async def ws_queue_get(hass: HomeAssistant, connection, msg: dict[str, Any]) -> 
     async def _do():
         _check(connection, msg["entity_id"], POLICY_READ)
         mass, player_id = _resolve(hass, msg["entity_id"])
-        queue_id = _queue_id(hass, msg["entity_id"], player_id)
+        # a synced group member plays from its leader's queue
+        queue_id = _queue_id(hass, _playing_entity(hass, msg["entity_id"]), player_id)
         queue = await mass.send_command("player_queues/get", queue_id=queue_id)
         queue = _plain(queue) or {}
         return {
+            "source": _source_name(mass, queue.get("current_item")),
             "queue_id": queue.get("queue_id", queue_id),
             "is_dynamic": bool(queue.get("is_dynamic")),
             "items": int(queue.get("items") or 0),
@@ -188,8 +211,8 @@ async def ws_media_info(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
     async def _do():
         _check(connection, msg["entity_id"], POLICY_READ)
         mass, _player_id = _resolve(hass, msg["entity_id"])
-        state = hass.states.get(msg["entity_id"])
-        uri = state.attributes.get("media_content_id") if state else None
+        # a synced group member plays its leader's track
+        uri = _playing_uri(hass, msg["entity_id"])
         if not uri or "://" not in uri:
             return {"uri": uri}
         track = await _try(mass.send_command("music/item_by_uri", uri=uri)) or {}
@@ -305,29 +328,32 @@ async def ws_browse(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
 
         # raw dicts keep the folder "path" (lost when parsed into ItemMapping)
         raw = await mass.send_command("music/browse", path=msg["path"])
-        out = []
-        for obj in list(raw or [])[:_BROWSE_LIMIT]:
-            obj = _plain(obj)
-            try:
-                image = mass.get_media_item_image_url(media_from_dict(obj))
-            except Exception:
-                image = None
-            album = obj.get("album")
-            out.append({
-                "name": obj.get("name"),
-                "uri": obj.get("uri"),
-                "media_type": obj.get("media_type"),
-                "path": obj.get("path"),
-                "is_playable": obj.get("is_playable", True),
-                "image": image,
-                "artists": [{"name": a["name"]} for a in (obj.get("artists") or []) if isinstance(a, dict) and a.get("name")],
-                "album": {"name": album["name"]} if isinstance(album, dict) and album.get("name") else None,
-                "owner": obj.get("owner"),
-            })
+        out = [_item_out(mass, obj, media_from_dict) for obj in list(raw or [])[:_BROWSE_LIMIT]]
         _sync_if_unimported(hass, mass, msg["path"], out)
         return out
 
     await _run(connection, msg, _do())
+
+
+def _item_out(mass: Any, obj: Any, media_from_dict: Any) -> dict[str, Any]:
+    """A Music Assistant item as the card's library tile needs it (image as a URL)."""
+    obj = _plain(obj)
+    try:
+        image = mass.get_media_item_image_url(media_from_dict(obj))
+    except Exception:
+        image = None
+    album = obj.get("album")
+    return {
+        "name": obj.get("name"),
+        "uri": obj.get("uri"),
+        "media_type": _val(obj.get("media_type")),
+        "path": obj.get("path"),
+        "is_playable": obj.get("is_playable", True),
+        "image": image,
+        "artists": [{"name": a["name"]} for a in (obj.get("artists") or []) if isinstance(a, dict) and a.get("name")],
+        "album": {"name": album["name"]} if isinstance(album, dict) and album.get("name") else None,
+        "owner": obj.get("owner"),
+    }
 
 
 def _sync_if_unimported(hass: HomeAssistant, mass: Any, path: str, items: list[dict]) -> None:
@@ -440,5 +466,42 @@ async def ws_waveform(hass: HomeAssistant, connection, msg: dict[str, Any]) -> N
         if bins:
             result["bins"] = [round(float(v), 3) for v in bins]
         return result
+
+    await _run(connection, msg, _do())
+
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "maestro_cards/player/history",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("kind"): vol.In(["recent", "frequent"]),
+        vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=500)),
+    }
+)
+@websocket_api.async_response
+async def ws_history(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Listening history straight from Music Assistant.
+
+    recent: MA's own "Recently played" (music/recently_played_items).
+    frequent: library tracks played at least once, most played first.
+    """
+
+    async def _do():
+        _check(connection, msg["entity_id"], POLICY_READ)
+        mass, _player_id = _resolve(hass, msg["entity_id"])
+        from music_assistant_models.media_items import media_from_dict
+
+        limit = msg["limit"]
+        if msg["kind"] == "frequent":
+            items = await mass.send_command(
+                "music/tracks/library_items", order_by="play_count_desc", played_only=True, limit=limit
+            )
+            return [_item_out(mass, it, media_from_dict) for it in items or []]
+        recent = await mass.send_command("music/recently_played_items", limit=limit, media_types=["track"])
+        # recently played comes as short mappings: load the full tracks (artists, album) together
+        refs = [_plain(r) for r in recent or []]
+        full = await asyncio.gather(*(_try(mass.send_command("music/item_by_uri", uri=r.get("uri"))) for r in refs))
+        return [_item_out(mass, f or r, media_from_dict) for r, f in zip(refs, full)]
 
     await _run(connection, msg, _do())

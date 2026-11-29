@@ -16,7 +16,8 @@ const PLAYER_STYLE = `
 .title{font-size:22px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.45),0 0 14px rgba(0,0,0,.35)}
 .artist,.times{text-shadow:0 1px 3px rgba(0,0,0,.45)}
 .theme-light .artist,.theme-light .times{text-shadow:0 1px 2px rgba(255,255,255,.6)}
-.artist{font-size:15px;opacity:.75;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* fixed line box: a track without an artist must not make the card shorter */
+.artist{font-size:15px;line-height:20px;min-height:20px;opacity:.75;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* waveform and plain progress line share one row of fixed height: the card never changes
    size when a track has (or loses) a waveform */
 .seek{margin:0 -8px;display:grid;grid-template-columns:100%}
@@ -70,6 +71,10 @@ const PLAYER_STYLE = `
 .theme-light .title{text-shadow:0 1px 2px rgba(255,255,255,.6)}
 .theme-light .btn.muted{color:#d92d2f}
 .top-left{display:flex;align-items:center;gap:4px;min-width:0}
+/* name of the music source the track plays from (Pandora, local files…) */
+.srcname{flex:0 1 auto;min-width:0;margin-left:4px;padding:2px 9px;border-radius:999px;font-size:12px;line-height:16px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.75;border:1px solid rgba(var(--mmp-fg-rgb),.25)}
+.srcname[hidden]{display:none}
 .infobtn{opacity:.85}
 .info-wrap{flex:1;display:flex;gap:14px;padding:10px 12px 10px 10px;min-width:0}
 .info-art{flex:none;height:100%;aspect-ratio:1;border-radius:14px;background:rgba(var(--mmp-fg-rgb),.1) center/cover no-repeat;box-shadow:0 8px 24px rgba(0,0,0,.35)}
@@ -83,6 +88,7 @@ const PLAYER_STYLE = `
 .info-tabs::-webkit-scrollbar{display:none}
 /* title and tabs scroll away with the text, so the text gets the whole panel height */
 .info-body{flex:none;font-size:13px;line-height:1.5;padding-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.info-none{opacity:.6;font-size:12.5px;padding-top:4px}
 .ly{opacity:.42;padding:1px 0;cursor:pointer;transition:opacity .25s}
 .ly.cur{opacity:1;font-weight:600}
 .ly:hover{opacity:.8}
@@ -188,7 +194,7 @@ const PLAYER_STYLE = `
 }
 @container (max-width:420px){
   .title{font-size:18px}
-  .artist{font-size:13px}
+  .artist{font-size:13px;line-height:18px;min-height:18px}
   .room-name{flex-basis:28%;font-size:13px}
   .pname{min-width:90px}
   .info-art{display:none}
@@ -224,7 +230,7 @@ const TEXT = {
   unlink: 'Grouped with other players. Tap to leave the group',
   favorite: 'Mark/unmark as a favorite',
   noPower: 'did not switch on',
-  info: 'Track info', lyrics: 'Lyrics', aboutArtist: 'Artist', aboutAlbum: 'Album', aboutTrack: 'Track',
+  info: 'Track info', noInfo: 'No lyrics or descriptions for this track', lyrics: 'Lyrics', aboutArtist: 'Artist', aboutAlbum: 'Album', aboutTrack: 'Track',
   cantGroup: '{a} and {b} can\'t be grouped: Music Assistant only syncs players of the same type (e.g. AirPlay with AirPlay).',
 };
 
@@ -252,8 +258,9 @@ const PROV = 'prov:';
 
 const TABS = {
   favorites: { types: ['playlist', 'album', 'track', 'artist', 'radio'], favorite: true, each: 25 },
-  recent: { types: ['track'], order_by: 'last_played_desc' },
-  frequent: { types: ['track'], order_by: 'play_count_desc' },
+  // listening history comes straight from Music Assistant (only tracks that were played)
+  recent: { history: 'recent' },
+  frequent: { history: 'frequent' },
   playlist: { types: ['playlist'] },
   artist: { types: ['artist'] },
   album: { types: ['album'] },
@@ -377,6 +384,7 @@ const DEFAULTS = {
   library_limit: 50,
   source_tabs: ['favorites', 'recent', 'frequent', 'playlist', 'artist', 'album', 'track', 'radio'],
   provider_tabs: true,
+  show_source_name: true,
 };
 
 const ICON_KEYS = ['info', 'play', 'pause', 'next', 'previous', 'shuffle', 'repeat', 'repeat_one', 'volume', 'mute', 'multiroom', 'source', 'dsp', 'power'];
@@ -472,7 +480,19 @@ class MaMiniPlayerCard extends HTMLElement {
     this._ma = null;
     this._dspLoaded = false;
     this._build();
-    if (this._hass) this._update();
+    if (this._hass) { this._update(); this._initInlineDsp(); }
+  }
+
+  // DSP shown under the player (badge popup): draw it as soon as the card is built
+  _initInlineDsp() {
+    const di = this.shadowRoot.getElementById('dspInline');
+    if (!di || !this._hass) return;
+    di.hidden = !this._maAvailable();
+    if (this._config.dsp_inline && !this._inlineDone && this._maAvailable()) {
+      this._inlineDone = true;
+      this._dspLoaded = false;
+      this._renderEq(di, true);
+    }
   }
 
   set hass(hass) {
@@ -497,13 +517,7 @@ class MaMiniPlayerCard extends HTMLElement {
     if (!this._els) return;
     // HA calls this on every state change anywhere; only react to the entities we show
     if (!prev || this._panel === 'rooms' || this._changed(prev, hass)) this._update();
-    const di = this.shadowRoot.getElementById('dspInline');
-    if (di) di.hidden = !this._maAvailable();
-    if (this._config.dsp_inline && !this._inlineDone && this._maAvailable()) {
-      this._inlineDone = true;
-      this._dspLoaded = false;
-      this._renderEq(this.shadowRoot.getElementById('dspInline'), true);
-    }
+    this._initInlineDsp();
     if (this._panel === 'rooms') this._updateRooms();
   }
 
@@ -593,6 +607,7 @@ class MaMiniPlayerCard extends HTMLElement {
               <button class="source" id="sourceBtn" title="${esc(TEXT.sources)}" ${c.show_source ? '' : 'hidden'}><span class="src-icon">${this._icon('source', LIBRARY_SVG)}</span></button>
               ${c.show_eq && !c.dsp_inline ? `<button class="btn sm toggle" id="eqBtn">${this._icon('dsp', EQ_SVG)}</button>` : ''}
               ${c.show_info ? `<button class="btn sm infobtn" id="infoBtn" hidden>${this._icon('info', svg(P.info))}</button>` : ''}
+              ${c.show_source_name !== false ? '<span class="srcname" id="srcName" hidden></span>' : ''}
             </div>
             <div class="top-right">
               <button class="btn sm" id="muteBtn"></button>
@@ -630,7 +645,7 @@ class MaMiniPlayerCard extends HTMLElement {
     this._els = {
       card: $('card'), bg: $('bg'), title: $('title'), artist: $('artist'),
       vol: $('vol'), muteBtn: $('muteBtn'), progress: $('progress'), canvas: $('viz'), wave: $('wave'), seek: $('seek'), pos: $('pos'), dur: $('dur'),
-      info: $('infoBtn'), rooms: $('roomsBtn'), roomsDiv: $('roomsDiv'), fav: $('favBtn'), roomsOff: $('roomsOff'), roomsOffDiv: $('roomsOffDiv'), pwDiv: $('pwDiv'),
+      info: $('infoBtn'), rooms: $('roomsBtn'), roomsDiv: $('roomsDiv'), fav: $('favBtn'), roomsOff: $('roomsOff'), roomsOffDiv: $('roomsOffDiv'), pwDiv: $('pwDiv'), srcName: $('srcName'),
       shuffle: $('shuffleBtn'), play: $('playBtn'), repeat: $('repeatBtn'), eqBtn: $('eqBtn'), panel: $('panel'), power: $('powerBtn'),
     };
     this._cache = {};
@@ -1018,33 +1033,35 @@ class MaMiniPlayerCard extends HTMLElement {
     return { favorite: want };
   }
 
+  // The info button is there whenever something plays: the panel always shows the artwork and
+  // title; lyrics / descriptions are added when (and if) Music Assistant has them.
   _scheduleInfo(uri) {
     if (!this._config.show_info || !this._els.info) return;
+    this._els.info.hidden = !uri;
     if (uri === this._infoUri) return;
     this._infoUri = uri;
     this._info = null;
     this._lrc = null;
-    this._els.info.hidden = true;
-    if (this._panel === 'info') this._togglePanel('info');
+    this._infoLoading = !!uri && this._maAvailable();
     clearTimeout(this._infoT);
-    if (!uri || !this._maAvailable()) return;
-    this._infoT = setTimeout(() => this._loadInfo(uri), 900);
+    if (this._panel === 'info') { if (uri) this._renderInfo(); else this._togglePanel('info'); }
+    if (this._infoLoading) this._infoT = setTimeout(() => this._loadInfo(uri), 900);
   }
 
   async _loadInfo(uri) {
     let info = null;
     try { info = await this._infoGet(); } catch (_) { info = null; }
     if (uri !== this._infoUri) return;
-    const has = info && (info.lyrics || info.lrc_lyrics || info.artist_description || info.album_description || info.album_review || info.track_description);
-    this._info = has ? info : null;
-    this._els.info.hidden = !has;
+    this._info = info || {};
+    this._infoLoading = false;
+    if (this._panel === 'info') this._renderInfo();
   }
 
   async _infoGet() {
     if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/media/info', entity_id: this._config.entity });
 
     const ma = this._maClient();
-    const uri = this._state()?.attributes.media_content_id;
+    const uri = this._shown()?.attributes.media_content_id;
     const get = (u) => ma.cmd('music/item_by_uri', { uri: u }).catch(() => null);
     const img = (it) => (it?.metadata?.images || []).find((x) => String(x.path || '').startsWith('http'))?.path || null;
     const track = (await get(uri)) || {};
@@ -1063,7 +1080,7 @@ class MaMiniPlayerCard extends HTMLElement {
 
   _renderInfo() {
     const t = this._t, i = this._info || {};
-    const a = this._state()?.attributes || {};
+    const a = this._shown()?.attributes || {};
     const pic = this._url(a.entity_picture_local || a.entity_picture) || i.image;
     const tabs = [];
     if (i.lrc_lyrics || i.lyrics) tabs.push(['lyrics', t.lyrics]);
@@ -1102,6 +1119,10 @@ class MaMiniPlayerCard extends HTMLElement {
     const links = (i.links || []).length ? `<div class="links">${i.links.slice(0, 6).map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.type || 'link')}</a>`).join('')}</div>` : '';
     const scroller = body.parentElement;
     scroller.scrollTop = 0;
+    if (!this._infoTab) {
+      body.innerHTML = `<div class="info-none">${this._infoLoading ? this._t.loading : this._t.noInfo}</div>`;
+      return;
+    }
     if (this._infoTab === 'lyrics') {
       const lrc = parseLrc(i.lrc_lyrics);
       if (lrc.length) {
@@ -1183,7 +1204,7 @@ class MaMiniPlayerCard extends HTMLElement {
     const st = this._state();
     const q = st?.attributes.active_queue;
     const key = `${q}|${st?.attributes.media_content_id}|${st?.state}|${st?.attributes.media_title}`;
-    if (!q || !this._active || !this._maAvailable()) { this._dynKey = null; this._setDynamic(false); return; }
+    if (!q || !this._active || !this._maAvailable()) { this._dynKey = null; this._setDynamic(false); this._setSourceName(null); return; }
     if (!force && key === this._dynKey) return;
     if (!force) {
 
@@ -1194,6 +1215,26 @@ class MaMiniPlayerCard extends HTMLElement {
     try {
       this._setDynamic(await this._queueIsDynamic(q));
     } catch (_) {}
+  }
+
+  _setSourceName(name) {
+    const el = this._els.srcName;
+    if (!el) return;
+    const show = !!name && this._active;
+    el.hidden = !show;
+    if (show) { this._text(el, name); el.title = name; }
+  }
+
+  // direct Music Assistant connection: same lookup as the backend's _source_name
+  async _sourceNameDirect(q) {
+    const item = q?.current_item || {};
+    const media = item.media_item || {};
+    let id = item.streamdetails?.provider || (media.provider !== 'library' ? media.provider : null)
+      || (media.provider_mappings || []).find((m) => m.provider_instance)?.provider_instance;
+    if (!id || id === 'library') return null;
+    if (this._providers === undefined) this._providers = (await this._fetchProviders()) || [];
+    const p = (this._providers || []).find((x) => x.instance_id === id || x.domain === id);
+    return p?.name || id.split('--')[0].replace(/_/g, ' ');
   }
 
   _setDynamic(v) {
@@ -1360,16 +1401,33 @@ class MaMiniPlayerCard extends HTMLElement {
     }
   }
 
+  // image URL of a raw Music Assistant item (direct MA connection only)
+  _maImage(o) {
+    const base = (this._config.ma_url || '').replace(/\/+$/, '');
+    const im = (o.metadata?.images || []).find((x) => ['thumb', 'front'].includes(x.type)) || o.image;
+    if (!im?.path) return null;
+    if (im.path.startsWith('http')) return im.path;
+    return base ? `${base}/imageproxy?path=${encodeURIComponent(im.path)}&provider=${encodeURIComponent(im.provider || '')}` : null;
+  }
+
   async _browse(path) {
     if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/browse', entity_id: this._config.entity, path });
-    const base = (this._config.ma_url || '').replace(/\/+$/, '');
     const items = await this._maClient().cmd('music/browse', { path });
-    return (items || []).map((o) => {
-      const im = (o.metadata?.images || []).find((x) => ['thumb', 'front'].includes(x.type)) || o.image;
-      const image = !im?.path ? null : im.path.startsWith('http') ? im.path
-        : base ? `${base}/imageproxy?path=${encodeURIComponent(im.path)}&provider=${encodeURIComponent(im.provider || '')}` : null;
-      return { ...o, image };
-    });
+    return (items || []).map((o) => ({ ...o, image: this._maImage(o) }));
+  }
+
+  // Recent = MA's "Recently played"; Most played = library tracks played at least once
+  async _historyGet(kind) {
+    const limit = Number(this._config.library_limit) || 50;
+    if (this._companion()) return this._hass.callWS({ type: 'maestro_cards/player/history', entity_id: this._config.entity, kind, limit });
+    const ma = this._maClient();
+    let items;
+    if (kind === 'frequent') items = await ma.cmd('music/tracks/library_items', { order_by: 'play_count_desc', played_only: true, limit });
+    else {
+      const refs = (await ma.cmd('music/recently_played_items', { limit, media_types: ['track'] })) || [];
+      items = await Promise.all(refs.map((r) => ma.cmd('music/item_by_uri', { uri: r.uri }).catch(() => r)));
+    }
+    return (items || []).map((o) => ({ ...o, image: this._maImage(o) }));
   }
 
   // one tab per Music Assistant source: browse its folders, with our own back stack
@@ -1468,10 +1526,13 @@ class MaMiniPlayerCard extends HTMLElement {
     list.innerHTML = `<div class="msg">${t.loading}</div>`;
     try {
       const def = TABS[tab];
-      const entry = await this._entryId();
-      const parts = await Promise.all(def.types.map((ty) => this._getLibrary(entry, ty, def).catch((e) => (def.types.length > 1 ? [] : Promise.reject(e)))));
-      let items = parts.flat();
-      if (tab === 'recent') items = items.filter((x) => x.last_played == null || x.last_played > 0);
+      let items;
+      if (def.history) items = await this._historyGet(def.history);
+      else {
+        const entry = await this._entryId();
+        const parts = await Promise.all(def.types.map((ty) => this._getLibrary(entry, ty, def).catch((e) => (def.types.length > 1 ? [] : Promise.reject(e)))));
+        items = parts.flat();
+      }
       this._libCache[tab] = { ts: Date.now(), items };
       if (this._tab === tab && this._panel === 'src') this._renderLib(list, items);
     } catch (err) {
@@ -1775,6 +1836,7 @@ class MaMiniPlayerCard extends HTMLElement {
       ? await this._hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: this._config.entity })
       : await this._maClient().cmd('player_queues/get', { queue_id: queueId });
     this._queueLen = +q?.items || 0;
+    this._setSourceName(this._companion() ? q?.source : await this._sourceNameDirect(q));
     const upd = +q?.elapsed_time_last_updated || 0;
     this._qPos = q?.elapsed_time == null ? null : {
       uri: this._state()?.attributes.media_content_id,
@@ -2273,6 +2335,7 @@ function parseLrc(lrc) {
 const EDITOR_TEXT = {
   entity: 'Music Assistant player', show_power: 'Power button (receiver / amplifier)', power_entity: 'Entity for the power button',
   g_buttons: 'Buttons & elements', g_look: 'Appearance', g_sources: 'Sources', g_rooms: 'Multiroom', icons: 'Custom icons', g_conn: 'Connection (advanced)',
+  show_source_name: 'Music source name (Pandora, local files…)',
   show_previous: '"Previous" button', show_eq: 'DSP button', show_source: 'Sources button', show_multiroom: 'Multiroom button',
   show_spectrum: 'Waveform (from Music Assistant)', show_info: 'Track info button (lyrics, artist, album)', sync_group_volume: 'Main volume moves the whole group',
   theme: 'Color scheme', artwork: 'Artwork as background', custom_background: 'Background color', custom_accent: 'Buttons, sliders & spectrum color', custom_text: 'Text color',
@@ -2337,7 +2400,7 @@ class MaMiniPlayerCardEditor extends HTMLElement {
       ...(this._powerOnInEditor ? [{ name: 'power_entity', required: true, selector: { entity: { filter: [{ domain: ['media_player', 'switch', 'input_boolean', 'light'] }] } } }] : []),
       { type: 'expandable', name: 'g_buttons', flatten: true, icon: 'mdi:gesture-tap-button', schema: [
         { type: 'grid', name: 'g_buttons_grid', flatten: true, schema: [
-          bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_spectrum'), bool('show_info'),
+          bool('show_previous'), bool('show_eq'), bool('show_source'), bool('show_spectrum'), bool('show_info'), bool('show_source_name'),
         ] },
       ] },
       { type: 'expandable', name: 'g_look', flatten: true, icon: 'mdi:palette', schema: [
