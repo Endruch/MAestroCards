@@ -84,7 +84,7 @@ export class MaMixin {
       ? await this._hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: this._config.entity })
       : await this._maClient().cmd('player_queues/get', { queue_id: queueId });
     const source = this._companion() ? q?.source : await this._sourceNameDirect(q);
-    if (!this._live(gen)) return this._dynamic;
+    if (!this._isCurrent(gen)) return this._dynamic;
     this._queueLen = +q?.items || 0;
     this._setSourceName(source);
     const upd = +q?.elapsed_time_last_updated || 0;

@@ -1,17 +1,17 @@
 // Tiny pill player badge.
-import { P, svg, clamp, esc, THEME_NAMES, THEME_LABELS, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
-import { TAG, TEXT, hasMedia } from './const.js?v=1.5.3-a9bf7b24';
-import { BADGE_STYLE } from './styles.js?v=1.5.3-a9bf7b24';
-import { silencePlayer } from './power.js?v=1.5.3-a9bf7b24';
-import { resumeOrRestart } from './ma.js?v=1.5.3-a9bf7b24';
-import { MaestroPlayerCard } from './card.js?v=1.5.3-a9bf7b24';
+import { P, svg, clamp, esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.0';
+import { TAG, TEXT, hasMedia } from './const.js?v=1.6.0-682ead9b';
+import { BADGE_STYLE } from './styles.js?v=1.6.0-682ead9b';
+import { silencePlayer } from './power.js?v=1.6.0-682ead9b';
+import { resumeOrRestart } from './ma.js?v=1.6.0-682ead9b';
+import { MaestroPlayerCard } from './card.js?v=1.6.0-682ead9b';
 
 export class MaMiniPlayerBadge extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }
 
   static getStubConfig(hass) { return MaestroPlayerCard.getStubConfig(hass); }
   static getConfigForm() {
-    const L = { entity: 'Music Assistant player', power_entity: 'Receiver power (optional)', show_next: '"Next" button', show_artist: 'Artist line', show_seek: 'Progress line', theme: 'Color scheme', artwork: 'Artwork background', custom_background: 'Custom: background', custom_accent: 'Custom: buttons & bars', custom_text: 'Custom: text', popup: 'Player on tap: sections under the player', popup_dsp: 'DSP', popup_library: 'Library', popup_queue: 'Queue' };
+    const L = { entity: 'Music Assistant player', power_entity: 'Receiver power (optional)', show_next: '"Next" button', show_artist: 'Artist line', show_seek: 'Progress line', theme: 'Color palette', artwork: 'Artwork background', popup: 'Player on tap: sections under the player', popup_dsp: 'DSP', popup_library: 'Library', popup_queue: 'Queue' };
     const TL = THEME_LABELS;
     return {
       schema: [
@@ -23,12 +23,7 @@ export class MaMiniPlayerBadge extends HTMLElement {
           { name: 'show_seek', default: true, selector: { boolean: {} } },
           { name: 'artwork', default: true, selector: { boolean: {} } },
         ] },
-        { name: 'theme', default: 'blue', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: TL[v] })) } } },
-        { type: 'grid', name: 'custom', flatten: true, schema: [
-          { name: 'custom_background', selector: { color_rgb: {} } },
-          { name: 'custom_accent', selector: { color_rgb: {} } },
-          { name: 'custom_text', selector: { color_rgb: {} } },
-        ] },
+        { name: 'theme', default: DEFAULT_THEME, selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: TL[v] })) } } },
         // what the full player opened from the badge shows under itself; a section that is off
         // stays behind its regular button there
         { type: 'expandable', name: 'popup', flatten: true, icon: 'mdi:view-agenda-outline', schema: [
@@ -84,7 +79,7 @@ export class MaMiniPlayerBadge extends HTMLElement {
   _openPopup() {
     const c = this._config;
     const look = {};
-    for (const k of ['theme', 'artwork', 'custom_background', 'custom_accent', 'custom_text']) if (c[k] !== undefined) look[k] = c[k];
+    for (const k of ['theme', 'artwork']) if (c[k] !== undefined) look[k] = c[k];
     openPopup(this, TAG, { entity: c.entity, icons: c.icons || {}, ...look, ...(c.popup_config || {}),
       dsp_inline: c.popup_dsp !== false, library_inline: c.popup_library !== false, queue_inline: c.popup_queue !== false, ...(c.power_entity ? { power_entity: c.power_entity } : {}) });
   }
@@ -102,7 +97,7 @@ export class MaMiniPlayerBadge extends HTMLElement {
     const th = resolveTheme(c);
     this._theme = th;
     this.shadowRoot.innerHTML = `<style>${BADGE_STYLE}</style>
-      <div class="b ${th.glass ? 'glass' : ''}" id="b" style="${th.vars}">
+      <div class="b ${th.cls}" id="b" style="${th.vars}">
         <div class="bg" id="bg"></div>
         <div class="art"><div class="img" id="img"></div></div>
         <div class="txt" id="txt"><div class="t" id="t"></div><div class="a" id="a" ${c.show_artist ? '' : 'hidden'}></div></div>

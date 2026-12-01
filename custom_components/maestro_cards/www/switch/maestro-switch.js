@@ -1,4 +1,4 @@
-import { COLORS, COLOR_NAMES, COLOR_LABELS } from '../core/maestro-core.js?v=1.5.3';
+import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.0';
 
 const TOGGLE = ['switch', 'light', 'fan', 'input_boolean', 'automation', 'siren', 'humidifier', 'group', 'climate', 'media_player', 'vacuum', 'cover', 'valve', 'lock', 'water_heater'];
 const PRESS = { script: ['script', 'turn_on'], scene: ['scene', 'turn_on'], button: ['button', 'press'], input_button: ['input_button', 'press'] };
@@ -6,7 +6,7 @@ const PRESS = { script: ['script', 'turn_on'], scene: ['scene', 'turn_on'], butt
 const S_STYLE = `
 :host{display:block}
 .sw{position:relative;display:flex;align-items:center;justify-content:center;height:56px;padding:0 18px;box-sizing:border-box;border-radius:999px;cursor:pointer;
-  color:rgb(var(--fg));background:var(--bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 4px 14px rgba(0,0,0,.2);
+  color:rgb(var(--fg));background:var(--bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 4px 14px rgba(var(--mmp-shadow-rgb),.2);
   font-family:var(--ha-font-family-body,inherit);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none;
   transition:background .35s,color .35s,border-color .35s,box-shadow .35s,transform .12s}
 .sw:active{transform:scale(.98)}
@@ -25,7 +25,6 @@ const S_STYLE = `
 .na{opacity:.5;cursor:default}
 `;
 
-const look = (name, d) => COLORS[name] || COLORS[d];
 
 class MaestroSwitchCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }
@@ -84,9 +83,9 @@ class MaestroSwitchCard extends HTMLElement {
     const na = !st || st.state === 'unavailable';
     const on = !na && this._isOn(st);
     const e = this._els;
-    const c = look(on ? this._config.on_color : this._config.off_color, on ? 'blue' : 'grey');
+    const c = paletteLook(on ? this._config.on_color : this._config.off_color, on);
     const key = `${on}|${c.bg}`;
-    if (key !== this._lookKey) { this._lookKey = key; e.sw.style.cssText = `--bg:${c.bg};--fg:${c.fg};--glow:${c.glow}`; }
+    if (key !== this._lookKey) { this._lookKey = key; e.sw.style.cssText = `${paletteVars(c.p)}--bg:${c.bg};--fg:${c.fg};--glow:${c.glow}`; }
     e.sw.classList.toggle('on', on);
     e.sw.classList.toggle('na', na);
     e.sw.setAttribute('aria-checked', String(on));
@@ -141,7 +140,7 @@ class MaestroSwitchEditor extends HTMLElement {
       this._form.addEventListener('value-changed', (e) => this._changed(e.detail.value));
       this.appendChild(this._form);
     }
-    const d = { on_color: 'blue', off_color: 'grey', ...this._config };
+    const d = { on_color: DEFAULT_THEME, off_color: DEFAULT_THEME, ...this._config };
     this._form.hass = this._hass;
     this._form.schema = [
       { name: 'entity', required: true, selector: { entity: { filter: [{ domain: [...TOGGLE, ...Object.keys(PRESS)] }] } } },
@@ -149,8 +148,8 @@ class MaestroSwitchEditor extends HTMLElement {
       { name: 'show_icon', selector: { boolean: {} } },
       ...(d.show_icon ? [{ name: 'icon', selector: { icon: {} }, context: { icon_entity: 'entity' } }] : []),
       { type: 'grid', name: 'g', flatten: true, schema: [
-        { name: 'on_color', selector: { select: { mode: 'dropdown', options: COLOR_NAMES.map((v) => ({ value: v, label: COLOR_LABELS[v] })) } } },
-        { name: 'off_color', selector: { select: { mode: 'dropdown', options: COLOR_NAMES.map((v) => ({ value: v, label: COLOR_LABELS[v] })) } } },
+        { name: 'on_color', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
+        { name: 'off_color', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
       ] },
     ];
     this._form.data = d;
@@ -160,7 +159,7 @@ class MaestroSwitchEditor extends HTMLElement {
     const out = { type: this._config.type };
     for (const [k, val] of Object.entries(v)) {
       if (k === 'type' || val === '' || val == null) continue;
-      if ((k === 'on_color' && val === 'blue') || (k === 'off_color' && val === 'grey') || (k === 'show_icon' && val === false)) continue;
+      if ((k === 'on_color' && val === DEFAULT_THEME) || (k === 'off_color' && val === DEFAULT_THEME) || (k === 'show_icon' && val === false)) continue;
       if (k === 'icon' && !v.show_icon) continue;
       if (k === 'theme' || k.startsWith('custom_')) continue;
       out[k] = val;

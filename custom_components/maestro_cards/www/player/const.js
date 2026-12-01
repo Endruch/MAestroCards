@@ -1,5 +1,5 @@
 // Shared constants of the MAestro Player: icons, texts, tabs, default config.
-import { svg } from '../core/maestro-core.js?v=1.5.3';
+import { svg } from '../core/maestro-core.js?v=1.6.0';
 
 export const TAG = 'maestro-player-card';
 

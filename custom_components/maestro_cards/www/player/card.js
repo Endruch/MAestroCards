@@ -1,16 +1,16 @@
 // MAestro Player card: config, layout, playback state, panels.
-import { P, svg, clamp, esc, STYLE_BASE, STYLE_MQ, resolveTheme, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
-import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.5.3-a9bf7b24';
-import { PLAYER_STYLE } from './styles.js?v=1.5.3-a9bf7b24';
-import { MaMixin, resumeOrRestart } from './ma.js?v=1.5.3-a9bf7b24';
-import { PowerMixin } from './power.js?v=1.5.3-a9bf7b24';
-import { WaveMixin } from './wave.js?v=1.5.3-a9bf7b24';
-import { InfoMixin } from './info.js?v=1.5.3-a9bf7b24';
-import { LibraryMixin } from './library.js?v=1.5.3-a9bf7b24';
-import { QueueMixin } from './queue.js?v=1.5.3-a9bf7b24';
-import { SearchMixin } from './search.js?v=1.5.3-a9bf7b24';
-import { RoomsMixin } from './rooms.js?v=1.5.3-a9bf7b24';
-import { EQ_FREQS, DspMixin } from './dsp.js?v=1.5.3-a9bf7b24';
+import { P, svg, clamp, esc, STYLE_BASE, STYLE_MQ, resolveTheme, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.0';
+import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.6.0-682ead9b';
+import { PLAYER_STYLE } from './styles.js?v=1.6.0-682ead9b';
+import { MaMixin, resumeOrRestart } from './ma.js?v=1.6.0-682ead9b';
+import { PowerMixin } from './power.js?v=1.6.0-682ead9b';
+import { WaveMixin } from './wave.js?v=1.6.0-682ead9b';
+import { InfoMixin } from './info.js?v=1.6.0-682ead9b';
+import { LibraryMixin } from './library.js?v=1.6.0-682ead9b';
+import { QueueMixin } from './queue.js?v=1.6.0-682ead9b';
+import { SearchMixin } from './search.js?v=1.6.0-682ead9b';
+import { RoomsMixin } from './rooms.js?v=1.6.0-682ead9b';
+import { EQ_FREQS, DspMixin } from './dsp.js?v=1.6.0-682ead9b';
 
 export class MaestroPlayerCard extends HTMLElement {
   constructor() {
@@ -76,7 +76,7 @@ export class MaestroPlayerCard extends HTMLElement {
     });
   }
 
-  _live(gen) { return gen === this._gen; }
+  _isCurrent(gen) { return gen === this._gen; }
 
   // DSP shown under the player (badge popup): draw it as soon as the card is built
   _initInlineDsp() {
@@ -238,7 +238,7 @@ export class MaestroPlayerCard extends HTMLElement {
     };
     const th = resolveTheme(c);
     this._theme = th;
-    const cls = [th.glass ? 'glass' : '', `theme-${th.name}`].join(' ');
+    const cls = th.cls;
     this.shadowRoot.innerHTML = `
       <style>${STYLE_BASE}${PLAYER_STYLE}${STYLE_MQ}</style>
       <ha-card id="card" class="${cls}" style="--mmp-blur:${Number(c.blur) || 0}px;${th.vars}">

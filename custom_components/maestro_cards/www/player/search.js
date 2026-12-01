@@ -1,7 +1,7 @@
 // Library search: everything from the chosen Music Assistant sources (tracks first, then artists,
 // albums…), shown in place of the tiles, with a row of source filters on top.
-import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.5.3-a9bf7b24';
+import { P, svg, esc } from '../core/maestro-core.js?v=1.6.0';
+import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.6.0-682ead9b';
 
 const SEARCH_DELAY = 350; // ms after the last key press
 const SEARCH_LIMIT = 25; // tracks

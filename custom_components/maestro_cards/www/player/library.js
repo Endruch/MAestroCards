@@ -1,6 +1,6 @@
 // Library panel: tab row, MA sources, browsing, history.
-import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.5.3';
-import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.5.3-a9bf7b24';
+import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.6.0';
+import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.6.0-682ead9b';
 
 export class LibraryMixin {
   // the library lives in the overlay panel, or right in the card ("library_inline", badge popup)
@@ -63,7 +63,7 @@ export class LibraryMixin {
       this._providers = null;
       const gen = this._gen;
       this._fetchProviders().then((list) => {
-        if (!this._live(gen)) return;
+        if (!this._isCurrent(gen)) return;
         // empty (MA still starting, error): ask again the next time the library opens
         this._providers = list.length ? list : undefined;
         if (list.length && this._libOpen()) this._renderSources();
@@ -143,7 +143,7 @@ export class LibraryMixin {
     };
     this._crumb(stack.length > 1 ? names.slice(1).join(' / ') : null, nav.back);
     const gen = this._gen;
-    const current = () => this._live(gen) && this._tab === tab && this._libOpen() && stack[stack.length - 1] === path;
+    const current = () => this._isCurrent(gen) && this._tab === tab && this._libOpen() && stack[stack.length - 1] === path;
     const show = (items) => {
       if (!current()) return;
       const shown = items.filter((x) => !(x.media_type === 'folder' && (x.name === '..' || !x.path)));
@@ -158,7 +158,7 @@ export class LibraryMixin {
     try {
       const prefix = `${tab.slice(PROV.length)}://`;
       const raw = await this._browse(path);
-      if (!this._live(gen)) return;
+      if (!this._isCurrent(gen)) return;
       const items = raw.map((x) => (String(x.uri || '').startsWith(prefix) && x.media_type === 'track'
         ? { ...x, name: String(x.name || '').replace(/\.(mp3|flac|m4a|mp4|aac|ogg|oga|opus|wav|wma|aiff?|alac|ape|dsf)$/i, '') } : x));
       // files MA has not imported yet: no artwork until the background sync (started by the
@@ -238,11 +238,11 @@ export class LibraryMixin {
         const parts = await Promise.all(def.types.map((ty) => this._getLibrary(entry, ty, def).catch((e) => (def.types.length > 1 ? [] : Promise.reject(e)))));
         items = parts.flat();
       }
-      if (!this._live(gen)) return;
+      if (!this._isCurrent(gen)) return;
       this._libCache[tab] = { ts: Date.now(), items };
       if (this._tab === tab && this._libOpen()) this._renderLib(list, items);
     } catch (err) {
-      if (this._live(gen) && this._tab === tab) list.innerHTML = `<div class="msg">${t.error}<br><small>${esc(err?.message || err)}</small></div>`;
+      if (this._isCurrent(gen) && this._tab === tab) list.innerHTML = `<div class="msg">${t.error}<br><small>${esc(err?.message || err)}</small></div>`;
     }
   }
 

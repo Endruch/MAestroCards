@@ -1,5 +1,5 @@
 // DSP / equalizer panel.
-import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.5.3';
+import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.6.0';
 
 export const EQ_FREQS = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
 
@@ -206,7 +206,7 @@ export class DspMixin {
     this._dspPeeked = true;
     const gen = this._gen;
     this._dspGet().then((dsp) => {
-      if (!this._live(gen) || this._panel === 'eq' || this._config.dsp_inline) return;
+      if (!this._isCurrent(gen) || this._panel === 'eq' || this._config.dsp_inline) return;
       this._applyDsp(dsp);
       this._update();
     }).catch(() => setTimeout(() => { this._dspPeeked = false; }, 30000));
@@ -218,12 +218,12 @@ export class DspMixin {
     const gen = this._gen;
     try {
       const dsp = await this._dspGet();
-      if (!this._live(gen)) return;
+      if (!this._isCurrent(gen)) return;
       this._applyDsp(dsp);
       this._eqStatus(this._name(this._config.entity));
       this._syncEq();
     } catch (e) {
-      if (this._live(gen)) this._eqStatus(`${t.error}: ${e?.message || e}`);
+      if (this._isCurrent(gen)) this._eqStatus(`${t.error}: ${e?.message || e}`);
     }
   }
 

@@ -1,4 +1,4 @@
-import { P, svg, clamp, esc, STYLE, THEME_NAMES, THEME_LABELS, resolveTheme, openPopup, withAlpha, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
+import { P, svg, clamp, esc, STYLE, THEME_NAMES, THEME_LABELS, MODE_HUE, paletteOf, resolveTheme, modeTheme, openPopup, withAlpha, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.0';
 
 const TP = {
   heat: 'M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2M14.5 17.5C14.22 17.74 13.76 18 13.4 18.1C12.28 18.5 11.16 17.94 10.5 17.28C11.69 17 12.4 16.12 12.61 15.23C12.78 14.43 12.46 13.77 12.33 13C12.21 12.26 12.23 11.63 12.5 10.94C12.69 11.32 12.89 11.7 13.13 12C13.9 13 15.11 13.44 15.37 14.8C15.41 14.94 15.43 15.08 15.43 15.23C15.46 16.05 15.1 16.95 14.5 17.5H14.5Z',
@@ -16,16 +16,19 @@ const TP = {
 const THERMOS_SVG = '<svg viewBox="0 0 24 24"><path transform="translate(-4.5 1) scale(.8)" d="M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z"/><path transform="translate(7.5 1) scale(.8)" d="M15 13V5A3 3 0 0 0 9 5V13A5 5 0 1 0 15 13M12 4A1 1 0 0 1 13 5V8H11V5A1 1 0 0 1 12 4Z"/></svg>';
 
 const MODE_INFO = {
-  off: { label: 'Off', icon: TP.off, color: '#9aa0aa' },
-  heat: { label: 'Heat', icon: TP.heat, color: '#ff8a3d' },
-  cool: { label: 'Cool', icon: TP.cool, color: '#3da5ff' },
-  heat_cool: { label: 'Heat / Cool', icon: TP.auto, color: '#a37bff' },
-  auto: { label: 'Auto', icon: TP.auto, color: '#a37bff' },
-  fan_only: { label: 'Fan', icon: TP.fan, color: '#4fd1c5' },
-  dry: { label: 'Dry', icon: TP.drop, color: '#e0c341' },
+  off: { label: 'Off', icon: TP.off },
+  heat: { label: 'Heat', icon: TP.heat },
+  cool: { label: 'Cool', icon: TP.cool },
+  heat_cool: { label: 'Heat / Cool', icon: TP.auto },
+  auto: { label: 'Auto', icon: TP.auto },
+  fan_only: { label: 'Fan', icon: TP.fan },
+  dry: { label: 'Dry', icon: TP.drop },
 };
 
-const modeInfo = (m) => MODE_INFO[m] || { label: String(m || '').replace(/_/g, ' '), icon: TP.auto, color: '#a37bff' };
+const modeInfo = (m, c) => ({
+  ...(MODE_INFO[m] || { label: String(m || '').replace(/_/g, ' '), icon: TP.auto }),
+  color: paletteOf(c?.theme).x[MODE_HUE[m] || 'lavender'],
+});
 
 const T_STYLE = `
 ha-card.thermo{min-height:0}
@@ -48,7 +51,7 @@ ha-card.thermo{min-height:0}
 .t-stat:hover{background:rgba(var(--mmp-fg-rgb),.08)}
 .t-ico{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;transition:background .15s,box-shadow .15s}
 .t-stat svg{width:21px;height:21px;fill:currentColor;opacity:.85}
-.t-stat.hum svg{fill:#5aa9ff;opacity:1}
+.t-stat.hum svg{fill:var(--mmp-x-slate);opacity:1}
 .t-stat.on .t-ico{background:rgba(var(--mmp-fg-rgb),.16);box-shadow:0 0 0 1.5px rgba(var(--mmp-fg-rgb),.55)}
 .t-sdiv{width:1px;height:24px;background:rgba(var(--mmp-fg-rgb),.25)}
 .t-graph{position:relative;flex:1;min-height:90px;margin-top:6px}
@@ -62,7 +65,7 @@ ha-card.thermo{min-height:0}
 .off .t-tr #roomsBtn,.off .t-tr .divider{filter:blur(6px);opacity:.4;pointer-events:none}
 .t-offtemp{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;pointer-events:none}
 .off .t-offtemp{display:flex}
-.off .t-offtemp .t-num{text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.off .t-offtemp .t-num{text-shadow:0 2px 14px rgba(var(--mmp-shadow-rgb),.35)}
 .modes{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:14px 18px}
 .mode-row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .mode{display:flex;flex-direction:column;align-items:center;gap:6px;width:78px;padding:10px 0;border-radius:16px;border:1px solid rgba(var(--mmp-fg-rgb),.15);
@@ -104,9 +107,12 @@ ha-card.thermo{min-height:0}
 }
 `;
 
-const MODE_THEME = { heat: 'm_heat', cool: 'm_cool', heat_cool: 'm_auto', auto: 'm_auto' };
+const byMode = (c) => c.color_by_mode !== false;
 
-const themeFor = (c, mode) => (!c.theme || c.theme === 'auto' ? MODE_THEME[mode] || 'm_grey' : c.theme);
+const themeFor = (c, mode) => {
+  const key = `${paletteOf(c.theme).id}|${byMode(c) ? MODE_HUE[mode] || 'grey' : ''}`;
+  return { key, th: () => (byMode(c) ? modeTheme(c, MODE_HUE[mode] ? mode : 'off') : resolveTheme(c)) };
+};
 
 const isF = (u) => /F/i.test(u || '');
 
@@ -273,10 +279,13 @@ class MaestroThermostatCard extends HTMLElement {
     if (this._hass) this._update();
   }
 
+  // shared MAestro settings changed: apply them without a page reload
+  _settingsChanged(st) { this._settings = st; if (this._raw) this._configure(); }
+
   set hass(h) {
     this._hass = h;
     if (!this._settingsReq) {
-      this._settingsReq = loadSettings(h).then((st) => { if (st) { this._settings = st; this._configure(); } });
+      this._settingsReq = loadSettings(h, this).then((st) => { if (st) { this._settings = st; this._configure(); } });
     }
     if (!this._els) return;
     this._update();
@@ -348,15 +357,14 @@ class MaestroThermostatCard extends HTMLElement {
   }
 
   _applyTheme(mode) {
-    const key = themeFor(this._config, mode);
+    const { key, th: make } = themeFor(this._config, mode);
     if (key === this._themeKey) return;
     this._themeKey = key;
-    const th = resolveTheme({ ...this._config, theme: key, artwork: false });
+    const th = make();
     this._theme = th;
     const card = this._els.card;
     card.style.cssText = `--mmp-blur:0px;${th.vars}`;
-    card.classList.toggle('glass', th.glass);
-    card.className = card.className.replace(/\btheme-\S+/g, '').trim() + ` theme-${th.name}`;
+    card.className = card.className.replace(/\btheme-\S+/g, '').trim() + ` ${th.cls}`;
     this._drawGraph();
   }
 
@@ -365,7 +373,7 @@ class MaestroThermostatCard extends HTMLElement {
     const e = this._els;
     if (!m.ok) { e.val.textContent = '--'; e.label.textContent = 'Entity not found'; return; }
     const off = m.mode === 'off' || m.mode === 'unavailable';
-    const mi = modeInfo(m.mode);
+    const mi = modeInfo(m.mode, this._config);
     this._applyTheme(m.mode);
     e.card.classList.toggle('off', off);
     e.card.style.setProperty('--t-mode', mi.color);
@@ -486,7 +494,7 @@ class MaestroThermostatCard extends HTMLElement {
     const yOf = (v) => padTop + (1 - (v - lo) / (hi - lo)) * (h - padTop - padBot);
     const xy = series.map((p) => [xOf(p.t), yOf(p.v)]);
     const mode = this._model().mode;
-    const color = this._metric === 'hum' ? '#5aa9ff' : mode && mode !== 'off' ? modeInfo(mode).color : `rgb(${this._theme.accent})`;
+    const color = this._metric === 'hum' ? this._theme.p.x.slate : mode && mode !== 'off' ? modeInfo(mode, this._config).color : `rgb(${this._theme.accent})`;
     const path = () => {
       ctx.moveTo(xy[0][0], xy[0][1]);
       for (let i = 0; i < xy.length - 1; i++) {
@@ -516,7 +524,7 @@ class MaestroThermostatCard extends HTMLElement {
     for (const i of [maxI, xy.length - 1]) {
       const [x, y] = xy[i];
       ctx.beginPath(); ctx.arc(Math.min(x, w - 6), y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = this._theme.name === 'light' ? '#fff' : 'rgba(15,18,28,.92)'; ctx.fill();
+      ctx.fillStyle = this._theme.p.panel; ctx.fill();
       ctx.lineWidth = 2.5; ctx.strokeStyle = i === maxI ? color : `rgb(${fg})`; ctx.stroke();
     }
   }
@@ -550,7 +558,7 @@ class MaestroThermostatCard extends HTMLElement {
     const m = this._model();
     const modes = m.modes.slice().sort((x, y) => (x === 'off' ? -1 : y === 'off' ? 1 : 0));
     this._els.panel.innerHTML = `<div class="modes">
-      <div class="mode-row">${modes.map((x) => { const mi = modeInfo(x); return `<button class="mode ${x === m.mode ? 'on' : ''}" data-mode="${esc(x)}" style="--c:${mi.color}">${svg(mi.icon)}${esc(mi.label)}</button>`; }).join('')}</div>
+      <div class="mode-row">${modes.map((x) => { const mi = modeInfo(x, this._config); return `<button class="mode ${x === m.mode ? 'on' : ''}" data-mode="${esc(x)}" style="--c:${mi.color}">${svg(mi.icon)}${esc(mi.label)}</button>`; }).join('')}</div>
       ${m.fanModes.length ? `<div class="fan-row"><span>Fan</span>${m.fanModes.map((f) => `<button class="tab ${f === m.fanMode ? 'on' : ''}" data-fan="${esc(f)}">${esc(String(f).replace(/_/g, ' '))}</button>`).join('')}</div>` : ''}
     </div>`;
     this._els.panel.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { thermoSetMode(this._hass, this._config, b.dataset.mode); this._togglePanel('modes'); }; });
@@ -601,7 +609,7 @@ class MaestroThermostatCard extends HTMLElement {
         this._els.panel.querySelectorAll('.tmodes').forEach((x) => { x.hidden = true; });
         if (!open) return;
         const modes = (st.attributes.hvac_modes || ['off', 'heat', 'cool']).slice().sort((x, y) => (x === 'off' ? -1 : y === 'off' ? 1 : 0));
-        box.innerHTML = modes.map((md) => { const mi = modeInfo(md); return `<button class="tmode ${md === st.state ? 'on' : ''}" data-m="${esc(md)}" style="--c:${mi.color};--cb:${withAlpha(mi.color, 0.2)}">${svg(mi.icon)}${esc(mi.label)}</button>`; }).join('');
+        box.innerHTML = modes.map((md) => { const mi = modeInfo(md, this._config); return `<button class="tmode ${md === st.state ? 'on' : ''}" data-m="${esc(md)}" style="--c:${mi.color};--cb:${withAlpha(mi.color, 0.2)}">${svg(mi.icon)}${esc(mi.label)}</button>`; }).join('');
         box.hidden = false;
         box.querySelectorAll('[data-m]').forEach((b) => {
           b.onclick = () => { thermoSetMode(this._hass, { entity: id }, b.dataset.m); box.hidden = true; };
@@ -615,7 +623,7 @@ class MaestroThermostatCard extends HTMLElement {
     this._els.panel.querySelectorAll('.troom').forEach((row) => {
       const st = this._state(row.dataset.id); if (!st) return;
       const a = st.attributes; const off = st.state === 'off';
-      const mi = modeInfo(st.state);
+      const mi = modeInfo(st.state, this._config);
       row.classList.toggle('off', off);
       row.style.setProperty('--c', mi.color);
       row.querySelector('.tc').textContent = a.current_temperature != null ? `${fmtT(a.current_temperature)}°` : '';
@@ -632,8 +640,7 @@ const T_BADGE_STYLE = `
 :host{display:inline-block}
 .b{position:relative;display:flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 6px;box-sizing:border-box;border-radius:18px;cursor:pointer;
   color:var(--mmp-fg);background:var(--mmp-bg);border:1px solid rgba(var(--mmp-fg-rgb),.18);font-family:var(--ha-font-family-body,inherit);user-select:none}
-.b.glass{-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5)}
-.ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14)}
+.ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--mmp-fg-rgb),.12)}
 .ic svg{width:16px;height:16px;fill:var(--c)}
 .cur{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .tg{font-size:12px;opacity:.65;font-variant-numeric:tabular-nums}
@@ -659,10 +666,13 @@ class MaestroThermostatBadge extends HTMLElement {
     this._b.onclick = () => this._openPopup();
     if (this._hass) this._update();
   }
+  // shared MAestro settings changed: apply them without a page reload
+  _settingsChanged(st) { this._settings = st; if (this._raw) this._configure(); }
+
   set hass(h) {
     this._hass = h;
     if (!this._settingsReq) {
-      this._settingsReq = loadSettings(h).then((st) => { if (st) { this._settings = st; this._configure(); } });
+      this._settingsReq = loadSettings(h, this).then((st) => { if (st) { this._settings = st; this._configure(); } });
     }
     if (this._b) this._update();
     if (this._popup) this._popup.card.hass = h;
@@ -671,13 +681,11 @@ class MaestroThermostatBadge extends HTMLElement {
   _update() {
     const m = thermoModel(this._hass, this._config);
     if (!m.ok) return;
-    const mi = modeInfo(m.mode), off = m.mode === 'off';
-    const key = themeFor(this._config, m.mode);
+    const mi = modeInfo(m.mode, this._config), off = m.mode === 'off';
+    const { key, th: make } = themeFor(this._config, m.mode);
     if (key !== this._themeKey) {
       this._themeKey = key;
-      const th = resolveTheme({ ...this._config, theme: key, artwork: false });
-      this._b.style.cssText = th.vars;
-      this._b.classList.toggle('glass', th.glass);
+      this._b.style.cssText = make().vars;
     }
     this._b.classList.toggle('off', off);
     this._b.style.setProperty('--c', mi.color);
@@ -695,7 +703,7 @@ const THERMO_TEXT = {
   temperature_entity: 'Room temperature sensor', humidity_entity: 'Humidity sensor (optional)', target_entity: 'Target temperature (input_number / number)',
   heat_entity: 'Heating switch', cool_entity: 'Cooling switch', fan_entity: 'Fan switch',
   modes: 'Modes to show (empty = all supported)', unit: 'Temperature unit', hours: 'Graph period', show_multiroom: 'Other thermostats button', thermostats: 'Thermostats in that list (empty = all)',
-  theme: 'Color scheme', custom_background: 'Background color', custom_accent: 'Accent color', custom_text: 'Text color',
+  theme: 'Color palette', color_by_mode: 'Color the card by mode (heat, cool, auto, fan, dry, off)',
   g_main: 'Thermostat', g_look: 'Appearance', g_more: 'Graph & other thermostats',
   h_temperature_entity: 'Used for the big number and the graph. For a climate entity it is optional (the thermostat\'s own reading is used).',
   h_target_entity: 'Without it the − / + buttons are hidden.',
@@ -729,12 +737,8 @@ class MaestroThermostatEditor extends HTMLElement {
       { name: 'unit', selector: { select: { mode: 'box', options: [{ value: 'auto', label: 'Like Home Assistant' }, { value: 'C', label: '°C' }, { value: 'F', label: '°F' }] } } },
     ];
     const look = [
-      { name: 'theme', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'By mode (heat orange, cool blue, off grey)' }, ...THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] }))] } } },
-      ...(d.theme === 'custom' ? [{ type: 'grid', name: 'g_custom', flatten: true, schema: [
-        { name: 'custom_background', selector: { color_rgb: {} } },
-        { name: 'custom_accent', selector: { color_rgb: {} } },
-        { name: 'custom_text', selector: { color_rgb: {} } },
-      ] }] : []),
+      { name: 'theme', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
+      { name: 'color_by_mode', selector: { boolean: {} } },
     ];
     const more = [
       { name: 'hours', selector: { number: { min: 1, max: 168, step: 1, mode: 'box', unit_of_measurement: 'h' } } },
@@ -757,8 +761,8 @@ class MaestroThermostatEditor extends HTMLElement {
       this._form.addEventListener('value-changed', (e) => this._changed(e.detail.value));
       this.appendChild(this._form);
     }
-    const d = { source: 'climate', theme: 'auto', hours: 24, show_multiroom: true, unit: 'auto', ...this._config };
-    if (d.theme === 'custom') { d.custom_background ??= [28, 34, 51]; d.custom_accent ??= [120, 190, 255]; d.custom_text ??= [255, 255, 255]; }
+    const d = { source: 'climate', hours: 24, show_multiroom: true, unit: 'auto', color_by_mode: true, ...this._config };
+    d.theme = paletteOf(d.theme).id;
     this._form.hass = this._hass;
     this._form.schema = this._schema(d);
     this._form.data = d;
@@ -771,8 +775,8 @@ class MaestroThermostatEditor extends HTMLElement {
     for (const [k, val] of Object.entries(v)) {
       if (k === 'type' || drop.has(k)) continue;
       if (val === '' || val == null || (Array.isArray(val) && !val.length)) continue;
-      if ((k === 'source' && val === 'climate') || (k === 'theme' && val === 'auto') || (k === 'unit' && val === 'auto') || (k === 'hours' && val === 24) || (k === 'show_multiroom' && val === true)) continue;
-      if (k.startsWith('custom_') && v.theme !== 'custom') continue;
+      if ((k === 'source' && val === 'climate') || (k === 'theme' && val === paletteOf().id) || (k === 'color_by_mode' && val === true) || (k === 'unit' && val === 'auto') || (k === 'hours' && val === 24) || (k === 'show_multiroom' && val === true)) continue;
+      if (k.startsWith('custom_')) continue;
       out[k] = val;
     }
     this._config = out;

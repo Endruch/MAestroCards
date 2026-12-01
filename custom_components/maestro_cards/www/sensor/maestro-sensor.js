@@ -1,7 +1,12 @@
-import { esc, COLORS, COLOR_NAMES, COLOR_LABELS } from '../core/maestro-core.js?v=1.5.3';
+import { esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, hexRgb, paletteOf, paletteVars } from '../core/maestro-core.js?v=1.6.0';
 
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg>';
-const STATUS = { ok: '61,220,132', warn: '255,196,60', bad: '255,90,90' };
+const statusRgb = (p, status) => hexRgb(p.x[{ warn: 'sand', bad: 'peach' }[status] || 'mint']);
+
+const sensorLook = (c, alarm, badge) => {
+  const p = paletteOf(alarm ? c.alarm_color || c.color : c.color);
+  return alarm ? { p, bg: p.soft.peach, fg: hexRgb(p.text) } : { p, bg: badge ? p.panel : p.bg, fg: hexRgb(p.text) };
+};
 
 const BINARY_TEXT = {
   moisture: ['Leak', 'Detected', 'Dry'], smoke: ['Smoke', 'Detected', 'All clear'], gas: ['Gas', 'Detected', 'All clear'],
@@ -47,10 +52,10 @@ const ALARM_CLASSES = ['moisture', 'smoke', 'gas', 'carbon_monoxide', 'safety', 
 const S_STYLE = `
 :host{display:block;height:100%}
 .c{position:relative;box-sizing:border-box;height:100%;min-height:var(--min-h,0);padding:14px 16px;border-radius:var(--ha-card-border-radius,22px);overflow:hidden;cursor:pointer;
-  color:rgb(var(--fg));background:var(--bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 6px 20px rgba(0,0,0,.22);
+  color:rgb(var(--fg));background:var(--bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 6px 20px rgba(var(--mmp-shadow-rgb),.22);
   font-family:var(--ha-font-family-body,inherit);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
   display:flex;flex-direction:column;transition:background .4s,border-color .4s}
-.c.alarm{border-color:rgba(255,120,120,.55);box-shadow:0 0 0 1px rgba(255,90,90,.2),0 6px 24px rgba(255,60,60,.25)}
+.c.alarm{border-color:rgba(var(--mmp-bad-rgb),.55);box-shadow:0 0 0 1px rgba(var(--mmp-bad-rgb),.2),0 6px 24px rgba(var(--mmp-bad-rgb),.25)}
 .head{display:flex;align-items:center;gap:10px;min-width:0}
 .ic{flex:none;display:grid;place-items:center;width:28px;height:28px}
 .ic ha-state-icon,.ic ha-icon{--mdc-icon-size:26px;color:rgb(var(--fg))}
@@ -60,7 +65,7 @@ const S_STYLE = `
 .chev{flex:none;width:20px;height:20px;opacity:.75}
 .chev svg{width:20px;height:20px;fill:currentColor}
 .val{display:flex;align-items:baseline;justify-content:center;gap:6px;margin-top:6px;min-width:0;white-space:nowrap}
-.num{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-shadow:0 2px 8px rgba(0,0,0,.25)}
+.num{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-shadow:0 2px 8px rgba(var(--mmp-shadow-rgb),.25)}
 .unit{font-size:20px;font-weight:600;opacity:.9}
 .graph{position:relative;flex:1;min-height:44px;margin:6px -16px -14px}
 .graph svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -75,13 +80,13 @@ const S_STYLE = `
 .alert{flex:1;display:flex;align-items:center;gap:16px;min-width:0}
 .aic{position:relative;flex:none;display:grid;place-items:center;width:52px;height:52px}
 .aic ha-state-icon,.aic ha-icon{--mdc-icon-size:46px;color:rgb(var(--fg))}
-.bang{position:absolute;right:0;bottom:2px;display:none;width:18px;height:18px;border-radius:50%;background:#ff5a5a;color:#fff;font-size:13px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 8px rgba(255,90,90,.8)}
+.bang{position:absolute;right:0;bottom:2px;display:none;width:18px;height:18px;border-radius:50%;background:var(--mmp-bad);color:var(--mmp-on-accent);font-size:13px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 8px rgba(var(--mmp-bad-rgb),.8)}
 .alarm .bang{display:block}
 .alert .vsep{margin:4px 0}
 .atext{flex:1;min-width:0}
 .at{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .as{font-size:16px;font-weight:600;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.alarm .as{color:#ff7a7a;opacity:1}
+.alarm .as{color:var(--mmp-bad);opacity:1}
 .asub{font-size:14px;opacity:.6;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .alert-l .dot{position:absolute;top:14px;right:16px}
 .na .num,.na .as{opacity:.5}
@@ -144,7 +149,6 @@ function bucket(series, from, to, n) {
   return out;
 }
 
-const lift = (rgb, k) => rgb.split(',').map((x) => Math.round(+x + (255 - +x) * k)).join(',');
 
 function layoutOf(c, hass) {
   if (c.layout && c.layout !== 'auto') return c.layout;
@@ -257,11 +261,12 @@ class MaestroSensorCard extends HTMLElement {
     this._status = status;
     e.c.classList.toggle('has-dot', !!status);
     e.c.classList.toggle('alarm', alarm);
-    const look = COLORS[alarm ? c.alarm_color || 'red' : c.color || 'blue'] || COLORS.blue;
-    const key = `${look.bg}|${status}`;
+    const look = sensorLook(c, alarm);
+    const key = `${look.p.id}|${alarm}|${status}`;
     if (key !== this._lookKey) {
       this._lookKey = key;
-      e.c.style.cssText = `--bg:${look.bg};--fg:${look.fg};--st:${STATUS[status] || STATUS.ok}`;
+      this._pal = look.p;
+      e.c.style.cssText = `${paletteVars(look.p)}--bg:${look.bg};--fg:${look.fg};--st:${statusRgb(look.p, status)}`;
       this._draw();
     }
   }
@@ -281,8 +286,9 @@ class MaestroSensorCard extends HTMLElement {
 
   _lineColor() {
     const c = this._config;
-    if (!c.graph_color || c.graph_color === 'auto') return this._status ? STATUS[this._status] : '120,175,255';
-    return lift((COLORS[c.graph_color] || COLORS.blue).glow, 0.35);
+    const p = this._pal || paletteOf(c.color);
+    if (!c.graph_color || c.graph_color === 'auto') return this._status ? statusRgb(p, this._status) : hexRgb(p.x.blue);
+    return hexRgb(paletteOf(c.graph_color).accent);
   }
 
   _draw() {
@@ -305,7 +311,7 @@ class MaestroSensorCard extends HTMLElement {
       <defs><linearGradient id="gf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(${col})" stop-opacity=".35"/><stop offset="1" stop-color="rgb(${col})" stop-opacity="0"/></linearGradient></defs>
       <path d="${line} L${last[0]},${h} L${xy[0][0]},${h} Z" fill="url(#gf)"/>
       <path d="${line}" fill="none" stroke="rgb(${col})" stroke-width="2.5" stroke-linecap="round" style="filter:drop-shadow(0 0 4px rgba(${col},.6))"/>
-      <circle cx="${last[0]}" cy="${last[1]}" r="5" fill="rgb(${col})" stroke="rgba(255,255,255,.85)" stroke-width="1.5"/></svg>`;
+      <circle cx="${last[0]}" cy="${last[1]}" r="5" fill="rgb(${col})" stroke="var(--mmp-light)" stroke-width="1.5"/></svg>`;
   }
 }
 
@@ -313,14 +319,14 @@ const B_STYLE = `
 :host{display:inline-block}
 .b{display:flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 6px;box-sizing:border-box;border-radius:18px;cursor:pointer;
   color:rgb(var(--fg));background:var(--bg);border:1px solid rgba(var(--fg),.2);font-family:var(--ha-font-family-body,inherit);user-select:none;white-space:nowrap}
-.b.alarm{border-color:rgba(255,120,120,.6);box-shadow:0 0 10px rgba(255,60,60,.35)}
+.b.alarm{border-color:rgba(var(--mmp-bad-rgb),.6);box-shadow:0 0 10px rgba(var(--mmp-bad-rgb),.35)}
 .ic{position:relative;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--fg),.14)}
 .ic ha-state-icon,.ic ha-icon{--mdc-icon-size:16px;color:rgb(var(--fg))}
 .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .u{font-size:12px;opacity:.75;margin-left:1px;font-weight:600}
 .sep{width:1px;height:16px;background:rgba(var(--fg),.35)}
 .dot{width:8px;height:8px;border-radius:50%;background:rgb(var(--st));box-shadow:0 0 6px rgba(var(--st),.8)}
-.alarm .v{color:#ffb0b0}
+.alarm .v{color:var(--mmp-bad)}
 `;
 
 class MaestroSensorBadge extends HTMLElement {
@@ -350,8 +356,8 @@ class MaestroSensorBadge extends HTMLElement {
       status = statusOf(c, num(st?.state));
       if (status) html += '<span class="dot"></span>';
     }
-    const look = COLORS[alarm ? c.alarm_color || 'red' : c.color || 'grey'] || COLORS.grey;
-    this.shadowRoot.innerHTML = `<style>${B_STYLE}</style><div class="b ${alarm ? 'alarm' : ''}" style="--bg:${look.bg};--fg:${look.fg};--st:${STATUS[status] || STATUS.ok}">${html}</div>`;
+    const look = sensorLook(c, alarm, true);
+    this.shadowRoot.innerHTML = `<style>${B_STYLE}</style><div class="b ${alarm ? 'alarm' : ''}" style="${paletteVars(look.p)}--bg:${look.bg};--fg:${look.fg};--st:${statusRgb(look.p, status)}">${html}</div>`;
     syncIcons(this.shadowRoot, h);
     this.shadowRoot.querySelector('.b').onclick = () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: c.entity }, bubbles: true, composed: true }));
   }
@@ -373,7 +379,7 @@ class MaestroSensorEditor extends HTMLElement {
   set hass(hass) { this._hass = hass; this._render(); }
 
   _schema(d) {
-    const colors = COLOR_NAMES.map((v) => ({ value: v, label: COLOR_LABELS[v] }));
+    const colors = THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] }));
     const layout = layoutOf({ ...d, layout: d.layout }, this._hass);
     const numSel = { number: { mode: 'box', step: 'any' } };
     const main = [
@@ -437,14 +443,14 @@ class MaestroSensorEditor extends HTMLElement {
       this.appendChild(this._form);
     }
     const c = this._config;
-    const d = { layout: 'auto', color: this.badge ? 'grey' : 'blue', alarm_color: 'red', show_graph: true, hours: 24, graph_color: 'auto', lower_is_worse: false, ...c, alarm: c.alarm === true ? 'on' : c.alarm === false ? 'off' : 'auto' };
+    const d = { layout: 'auto', color: DEFAULT_THEME, alarm_color: DEFAULT_THEME, show_graph: true, hours: 24, graph_color: 'auto', lower_is_worse: false, ...c, alarm: c.alarm === true ? 'on' : c.alarm === false ? 'off' : 'auto' };
     this._form.hass = this._hass;
     this._form.schema = this._schema(d);
     this._form.data = d;
   }
 
   _changed(v) {
-    const defaults = { layout: 'auto', color: this.badge ? 'grey' : 'blue', alarm_color: 'red', show_graph: true, hours: 24, graph_color: 'auto', lower_is_worse: false, alarm: 'auto' };
+    const defaults = { layout: 'auto', color: DEFAULT_THEME, alarm_color: DEFAULT_THEME, show_graph: true, hours: 24, graph_color: 'auto', lower_is_worse: false, alarm: 'auto' };
     const out = { type: this._config.type };
     for (const [k, val] of Object.entries(v)) {
       if (k === 'type' || val === '' || val == null || defaults[k] === val) continue;

@@ -1,4 +1,4 @@
-import { P, svg, clamp, esc, STYLE, THEME_NAMES, THEME_LABELS, resolveTheme, openPopup, loadSettings, withSettings, COLORS } from '../core/maestro-core.js?v=1.5.3';
+import { P, svg, clamp, esc, STYLE, THEME_NAMES, THEME_LABELS, paletteOf, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.0';
 
 const WP = {
   moon: 'M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95Z',
@@ -16,7 +16,7 @@ const WP = {
 const SWATCHES = [[255, 0, 0], [255, 96, 0], [255, 180, 60], [255, 228, 180], [255, 255, 255], [0, 255, 60], [0, 220, 255], [0, 60, 255], [150, 0, 255], [255, 0, 160]];
 const RANDOM = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#bf5af2'];
 
-const rgb = (c) => `rgb(${(c || [0, 0, 0]).slice(0, 3).map((x) => Math.round(+x || 0)).join(',')})`;
+const rgb = (c) => (c ? `rgb(${c.slice(0, 3).map((x) => Math.round(+x || 0)).join(',')})` : 'var(--mmp-x-grey)');
 const pct = (v) => `${Math.round((v / 255) * 100)}%`;
 
 function palGradient(stops, cols) {
@@ -33,7 +33,7 @@ function palGradient(stops, cols) {
 }
 
 function segLook(seg, palx) {
-  if (!seg) return { grad: 'linear-gradient(90deg,#555,#888)', color: [160, 160, 160] };
+  if (!seg) return { grad: 'linear-gradient(90deg,var(--mmp-border),var(--mmp-x-grey))', color: null };
   const c1 = seg.col?.[0] || [255, 255, 255];
   const solid = `linear-gradient(90deg,${rgb(c1)},${rgb(c1)})`;
   if (!seg.fx) return { grad: solid, color: c1 };
@@ -191,10 +191,10 @@ function presetList(presets) {
 }
 
 function presetLook(p, palx) {
-  if (p.playlist) return 'linear-gradient(135deg,#7b5cff,#ff5ca8)';
+  if (p.playlist) return 'linear-gradient(135deg,var(--mmp-x-lavender),var(--mmp-x-peach))';
   const segs = Array.isArray(p.seg) ? p.seg : p.seg ? [p.seg] : [];
   const main = segs.find((s) => s.id === p.mainseg) || segs[0];
-  if (!main) return 'linear-gradient(135deg,#5a5f70,#8a90a3)';
+  if (!main) return 'linear-gradient(135deg,var(--mmp-border),var(--mmp-x-grey))';
   return segLook({ fx: 0, pal: 0, ...main }, palx).grad;
 }
 
@@ -225,23 +225,22 @@ ha-card.wled{min-height:0;--mmp-blur:46px;overflow:clip}
 .off:not(.exp) .w-bri{display:none}
 .off:not(.exp) .w-line .w-flex{display:block;flex:1}
 .w-pw{width:42px;height:42px;border:1px solid rgba(var(--mmp-fg-rgb),.2);color:rgba(var(--mmp-fg-rgb),.85)}
-.w-pw.on{color:#3ddc84;border-color:rgba(61,220,132,.55);box-shadow:0 0 16px rgba(61,220,132,.4),inset 0 0 10px rgba(61,220,132,.18)}
-.theme-light .w-pw.on{color:#12884a}
+.w-pw.on{color:var(--mmp-on);border-color:rgba(var(--mmp-on-rgb),.55);box-shadow:0 0 16px rgba(var(--mmp-on-rgb),.4),inset 0 0 10px rgba(var(--mmp-on-rgb),.18)}
 .w-row{display:flex;align-items:center;gap:10px;min-width:0}
 .w-row .lbl{flex:0 0 72px;font-size:13px;opacity:.8}
 .wsl{position:relative;flex:1;height:28px;cursor:pointer;touch-action:none;min-width:40px}
 .wsl .rail{position:absolute;left:0;right:0;top:50%;height:8px;margin-top:-4px;border-radius:4px;background:rgba(var(--mmp-fg-rgb),.16);overflow:hidden}
 .wsl .fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--w-fill,var(--mmp-accent))}
-.wsl .knob{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.45);transition:transform .15s}
+.wsl .knob{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--mmp-light);box-shadow:0 1px 6px rgba(var(--mmp-shadow-rgb),.45);transition:transform .15s}
 .wsl.drag .knob,.wsl:hover .knob{transform:scale(1.12)}
 .w-pct{flex:none;width:40px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums;opacity:.85}
 .w-chip{display:flex;align-items:center;gap:8px;height:34px;min-width:0;max-width:75%;padding:0 10px 0 5px;border-radius:999px;cursor:pointer;
   border:1px solid rgba(var(--mmp-fg-rgb),.18);background:rgba(var(--mmp-fg-rgb),.08);color:inherit;font:inherit;font-size:13px;font-weight:600}
 .w-chip span:not(.sw){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .w-chip svg{flex:none;width:16px;height:16px;fill:currentColor;opacity:.7}
-.sw{flex:none;width:24px;height:24px;border-radius:50%;background:#777;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.sw{flex:none;width:24px;height:24px;border-radius:50%;background:var(--mmp-x-grey);box-shadow:inset 0 0 0 1px rgba(var(--mmp-light-rgb),.25)}
 .w-flex{flex:1}
-.btn.lit{color:#ffd76a;background:rgba(255,215,106,.14)}
+.btn.lit{color:var(--mmp-warn);background:rgba(var(--mmp-warn-rgb),.14)}
 .w-exp svg{transition:transform .25s}
 .exp .w-exp svg{transform:rotate(180deg)}
 .w-x{display:none;position:relative;border-top:1px solid rgba(var(--mmp-fg-rgb),.1);padding:10px 14px 12px 16px;box-sizing:border-box;transition:min-height .2s}
@@ -259,11 +258,11 @@ ha-card.wled{min-height:0;--mmp-blur:46px;overflow:clip}
 .wheel-box{flex:none;width:150px;height:150px;position:relative;touch-action:none;cursor:crosshair}
 .cwheel{position:absolute;inset:0;border-radius:50%;
   background:radial-gradient(circle closest-side,#fff,rgba(255,255,255,0)),conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);
-  box-shadow:0 0 0 1px rgba(var(--mmp-fg-rgb),.2),0 6px 20px rgba(0,0,0,.35)}
-.cmark{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.6);pointer-events:none}
+  box-shadow:0 0 0 1px rgba(var(--mmp-fg-rgb),.2),0 6px 20px rgba(var(--mmp-shadow-rgb),.35)}
+.cmark{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid var(--mmp-light);box-shadow:0 1px 6px rgba(var(--mmp-shadow-rgb),.6);pointer-events:none}
 .c-side{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
 .sws{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
-.swb{aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:transform .1s}
+.swb{aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(var(--mmp-light-rgb),.25);transition:transform .1s}
 .swb:active{transform:scale(.9)}
 .dds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
 .dd{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:8px 12px;border-radius:14px;cursor:pointer;text-align:left;
@@ -272,7 +271,7 @@ ha-card.wled{min-height:0;--mmp-blur:46px;overflow:clip}
 .dd-v{display:flex;align-items:center;gap:8px;width:100%;font-size:14px;font-weight:600;min-width:0}
 .dd-v span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dd-v svg{margin-left:auto;flex:none;width:18px;height:18px;fill:currentColor;opacity:.7}
-.pbar{flex:none;width:44px;height:14px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.pbar{flex:none;width:44px;height:14px;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(var(--mmp-light-rgb),.2)}
 .sliders{display:flex;flex-direction:column;gap:4px}
 .acts{display:flex;gap:8px;margin-top:10px}
 .act{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-width:0;white-space:nowrap;height:38px;border-radius:12px;cursor:pointer;
@@ -289,10 +288,10 @@ ha-card.wled{min-height:0;--mmp-blur:46px;overflow:clip}
 .pc.on{border-color:var(--mmp-fg);background:rgba(var(--mmp-fg-rgb),.16);font-weight:700}
 .pc .sw{width:28px;height:28px;border-radius:9px}
 .pc svg{flex:none;width:16px;height:16px;fill:currentColor;opacity:.7}
-.pc .del{display:none;color:#ff6b6b;opacity:1}
+.pc .del{display:none;color:var(--mmp-bad);opacity:1}
 .editing .pc .del{display:block}
 .editing .pc .pl-ic{display:none}
-.pc.confirm{border-color:#ff6b6b;background:rgba(255,80,80,.18)}
+.pc.confirm{border-color:var(--mmp-bad);background:rgba(var(--mmp-bad-rgb),.18)}
 .empty{padding:28px 10px;text-align:center;opacity:.65;font-size:13px}
 .ov{position:absolute;inset:0;z-index:4;display:none;flex-direction:column;padding:10px 12px 12px;box-sizing:border-box;
   background:var(--mmp-panel);-webkit-backdrop-filter:blur(20px) saturate(1.3);backdrop-filter:blur(20px) saturate(1.3);border-radius:0 0 var(--ha-card-border-radius,24px) var(--ha-card-border-radius,24px)}
@@ -315,8 +314,8 @@ ha-card.wled{min-height:0;--mmp-blur:46px;overflow:clip}
 .oi .num{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;border:1px solid rgba(var(--mmp-fg-rgb),.3)}
 .oi.picked .num{background:var(--mmp-accent);color:var(--mmp-on-accent);border-color:transparent}
 .tgl{flex:none;width:38px;height:22px;border-radius:11px;background:rgba(var(--mmp-fg-rgb),.2);position:relative;transition:background .2s}
-.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
-.tgl.on{background:#3ddc84}
+.tgl::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mmp-light);transition:transform .2s}
+.tgl.on{background:var(--mmp-on)}
 .tgl.on::after{transform:translateX(16px)}
 .ov-foot{display:flex;gap:8px;margin-top:10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
@@ -368,9 +367,12 @@ class MaestroWledCard extends HTMLElement {
     this._reattach();
   }
 
+  // shared MAestro settings changed: apply them without a page reload
+  _settingsChanged(st) { this._settings = st; if (this._raw) this._configure(); }
+
   set hass(h) {
     this._hass = h;
-    if (!this._settingsReq) this._settingsReq = loadSettings(h).then((st) => { if (st) { this._settings = st; this._configure(); } });
+    if (!this._settingsReq) this._settingsReq = loadSettings(h, this).then((st) => { if (st) { this._settings = st; this._configure(); } });
     if (this._store) this._store.hass = h;
     else this._reattach();
     if (this._els) this._head();
@@ -455,13 +457,10 @@ class MaestroWledCard extends HTMLElement {
   }
 
   _applyTheme() {
-    const name = this._config.theme || 'auto';
-    const th = resolveTheme({ ...this._config, theme: name === 'auto' ? 'dark' : name, artwork: false });
+    const th = resolveTheme(this._config);
     this._theme = th;
-    this._auto = name === 'auto';
     this._els.card.style.cssText = th.vars;
-    this._els.card.classList.toggle('glass', th.glass);
-    this._els.card.classList.toggle('theme-light', th.name === 'light');
+    this._els.card.className = this._els.card.className.replace(/\btheme-\S+/g, '').trim() + ` ${th.cls}`;
   }
 
   _setExpanded(on, silent) {
@@ -522,7 +521,7 @@ class MaestroWledCard extends HTMLElement {
   _head() {
     const st = this._st, e = this._els;
     e.name.textContent = this._name();
-    if (!st) { e.sub.textContent = this._store?.error ? 'Unavailable' : 'Connecting…'; e.card.classList.add('off'); if (this._auto) e.card.style.setProperty('--mmp-bg', COLORS.grey.bg); return; }
+    if (!st) { e.sub.textContent = this._store?.error ? 'Unavailable' : 'Connecting…'; e.card.classList.add('off'); return; }
     const on = this._lit();
     e.card.classList.toggle('off', !on);
     e.power.classList.toggle('on', on);
@@ -530,7 +529,6 @@ class MaestroWledCard extends HTMLElement {
     const look = segLook(seg, this._palx);
     e.card.style.setProperty('--w-led', rgb(look.color));
     e.card.style.setProperty('--w-fill', look.grad);
-    if (this._auto) e.card.style.setProperty('--mmp-bg', on ? look.grad.replace('90deg', '120deg') : COLORS.grey.bg);
     const fxName = this._store.data?.effects?.[seg?.fx] || '';
     const palName = (this._store.data?.palettes?.[seg?.pal] || '').replace(/^\* /, '');
     const nl = st.nl?.on;
@@ -668,7 +666,7 @@ class MaestroWledCard extends HTMLElement {
     } else if (this._tab === 'effects' && seg) {
       $('fxName').textContent = data.effects?.[seg.fx] || `#${seg.fx}`;
       $('palName').textContent = (data.palettes?.[seg.pal] || `#${seg.pal}`).replace(/^\* /, '');
-      $('palBar').style.background = palGradient(this._palx[String(seg.pal)], seg.col) || '#666';
+      $('palBar').style.background = palGradient(this._palx[String(seg.pal)], seg.col) || 'var(--mmp-x-grey)';
       for (const k of ['sx', 'ix']) {
         this._setSlider($(k), (seg[k] ?? 128) / 255);
         if (this._drag !== $(k)) $(`${k}Pct`).textContent = pct(seg[k] ?? 128);
@@ -737,7 +735,7 @@ class MaestroWledCard extends HTMLElement {
       const f = q.trim().toLowerCase();
       list.innerHTML = items.filter((x) => !f || x.n.toLowerCase().includes(f)).map((x) => `
         <button class="oi ${x.id === cur ? 'on' : ''}" data-id="${x.id}">
-          ${kind === 'pal' ? `<i class="pbar" style="background:${palGradient(this._palx[String(x.id)], seg?.col) || '#666'}"></i>` : ''}
+          ${kind === 'pal' ? `<i class="pbar" style="background:${palGradient(this._palx[String(x.id)], seg?.col) || 'var(--mmp-x-grey)'}"></i>` : ''}
           <span class="grow">${esc(x.n)}</span>${x.id === cur ? svg(WP.check) : ''}
         </button>`).join('');
       list.querySelectorAll('.oi').forEach((b) => {
@@ -884,9 +882,8 @@ const W_BADGE_STYLE = `
 :host{display:inline-block}
 .b{display:flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 5px;box-sizing:border-box;border-radius:18px;cursor:pointer;
   color:var(--mmp-fg);background:var(--mmp-card-bg);border:1px solid rgba(var(--mmp-fg-rgb),.18);font-family:var(--ha-font-family-body,inherit);user-select:none}
-.b.glass{-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5)}
-.dot{width:26px;height:26px;border-radius:50%;background:var(--g,#666);box-shadow:0 0 10px -1px var(--c,transparent),inset 0 0 0 1px rgba(255,255,255,.25)}
-.off .dot{background:rgba(var(--mmp-fg-rgb),.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.dot{width:26px;height:26px;border-radius:50%;background:var(--g,var(--mmp-x-grey));box-shadow:0 0 10px -1px var(--c,transparent),inset 0 0 0 1px rgba(var(--mmp-light-rgb),.25)}
+.off .dot{background:rgba(var(--mmp-fg-rgb),.18);box-shadow:inset 0 0 0 1px rgba(var(--mmp-light-rgb),.2)}
 .n{font-size:13px;font-weight:600;max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .v{font-size:12px;opacity:.65;font-variant-numeric:tabular-nums}
 `;
@@ -899,11 +896,9 @@ class MaestroWledBadge extends HTMLElement {
     if (!c?.entity) throw new Error('Please define "entity" (a WLED light)');
     this._raw = c;
     this._config = withSettings({ ...c }, null, 'wled');
-    const name = c.theme && c.theme !== 'auto' ? c.theme : 'dark';
-    const th = resolveTheme({ ...c, theme: name, artwork: false });
+    const th = resolveTheme(c);
     this.shadowRoot.innerHTML = `<style>${W_BADGE_STYLE}</style><div class="b off" id="b" style="${th.vars}"><span class="dot" id="dot"></span><span class="n" id="n"></span><span class="v" id="v"></span></div>`;
     this._b = this.shadowRoot.getElementById('b');
-    this._b.classList.toggle('glass', th.glass);
     this._b.onclick = (e) => {
       if (e.composedPath().some((x) => x.id === 'dot')) { const st = this._store?.st; if (st) { const segs = (st.seg || []).filter((x) => (x.stop ?? 1) > (x.start ?? 0)); const lit = st.on && segs.some((x) => x.on); this._store.send(lit ? { on: false } : segs.some((x) => x.on) ? { on: true } : { on: true, seg: segs.map((x) => ({ id: x.id, on: true })) }); } return; }
       this._openPopup();
@@ -942,7 +937,7 @@ class MaestroWledBadge extends HTMLElement {
 
 const WLED_TEXT = {
   entity: 'WLED light', name: 'Name', expanded: 'Open expanded', tab: 'Start tab', show_zones: 'Zone selector',
-  theme: 'Color scheme', custom_background: 'Background color', custom_accent: 'Accent color', custom_text: 'Text color',
+  theme: 'Color palette',
   g_look: 'Appearance', h_entity: 'Any light of the WLED device; the whole device is controlled.',
 };
 
@@ -952,12 +947,7 @@ class MaestroWledEditor extends HTMLElement {
 
   _schema(d) {
     const look = [
-      { name: 'theme', selector: { select: { mode: 'dropdown', options: [{ value: 'auto', label: 'By LED colors' }, ...THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] }))] } } },
-      ...(d.theme === 'custom' ? [{ type: 'grid', name: 'g_custom', flatten: true, schema: [
-        { name: 'custom_background', selector: { color_rgb: {} } },
-        { name: 'custom_accent', selector: { color_rgb: {} } },
-        { name: 'custom_text', selector: { color_rgb: {} } },
-      ] }] : []),
+      { name: 'theme', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
     ];
     return [
       { name: 'entity', required: true, selector: { entity: { filter: [{ domain: 'light', integration: 'wled' }] } } },
@@ -982,8 +972,8 @@ class MaestroWledEditor extends HTMLElement {
       this._form.addEventListener('value-changed', (e) => this._changed(e.detail.value));
       this.appendChild(this._form);
     }
-    const d = { theme: 'auto', expanded: false, show_zones: true, tab: 'effects', ...this._config };
-    if (d.theme === 'custom') { d.custom_background ??= [28, 34, 51]; d.custom_accent ??= [120, 190, 255]; d.custom_text ??= [255, 255, 255]; }
+    const d = { expanded: false, show_zones: true, tab: 'effects', ...this._config };
+    d.theme = paletteOf(d.theme).id;
     this._form.hass = this._hass;
     this._form.schema = this._schema(d);
     this._form.data = d;
@@ -993,8 +983,8 @@ class MaestroWledEditor extends HTMLElement {
     const out = { type: this._config.type };
     for (const [k, val] of Object.entries(v)) {
       if (k === 'type' || val === '' || val == null) continue;
-      if ((k === 'theme' && val === 'auto') || (k === 'expanded' && val === false) || (k === 'show_zones' && val === true) || (k === 'tab' && val === 'effects')) continue;
-      if (k.startsWith('custom_') && v.theme !== 'custom') continue;
+      if ((k === 'theme' && val === paletteOf().id) || (k === 'expanded' && val === false) || (k === 'show_zones' && val === true) || (k === 'tab' && val === 'effects')) continue;
+      if (k.startsWith('custom_')) continue;
       out[k] = val;
     }
     this._config = out;

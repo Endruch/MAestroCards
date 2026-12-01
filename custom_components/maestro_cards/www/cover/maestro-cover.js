@@ -1,4 +1,4 @@
-import { clamp, COLORS, COLOR_NAMES, COLOR_LABELS } from '../core/maestro-core.js?v=1.5.3';
+import { clamp, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.0';
 
 const ICONS = {
   open: 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z',
@@ -10,15 +10,15 @@ const btn = (k) => `<button class="cb" id="${k}" data-k="${k}"><svg viewBox="0 0
 const C_STYLE = `
 :host{display:block}
 .cv{position:relative;display:flex;align-items:center;height:64px;padding:0 18px 0 8px;box-sizing:border-box;border-radius:999px;overflow:hidden;isolation:isolate;
-  color:rgb(var(--fg));background:var(--off-bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 4px 14px rgba(0,0,0,.2);
+  color:rgb(var(--fg));background:var(--off-bg);border:1px solid rgba(var(--fg),.2);box-shadow:0 4px 14px rgba(var(--mmp-shadow-rgb),.2);
   font-family:var(--ha-font-family-body,inherit);user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;transition:color .35s,border-color .35s,box-shadow .35s}
 .cv.open{border-color:rgba(var(--glow),.45);box-shadow:0 0 0 1px rgba(var(--glow),.2),0 4px 18px rgba(var(--glow),.3)}
 .lvl{position:absolute;left:0;top:0;bottom:0;z-index:-1;width:0;background:var(--on-bg);transition:width .35s ease}
 .drag .lvl{transition:none}
 .btns{flex:none;display:flex;gap:6px}
-.cb{display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;cursor:pointer;color:#fff;
-  background:radial-gradient(circle at 50% 35%,rgba(70,72,86,.95),rgba(34,35,44,.95));border:1.5px solid rgba(255,255,255,.28);
-  box-shadow:inset 0 1px 2px rgba(255,255,255,.12),0 2px 8px rgba(0,0,0,.35);transition:transform .12s,opacity .2s,box-shadow .2s}
+.cb{display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;cursor:pointer;color:rgb(var(--fg));
+  background:rgba(var(--fg),.14);border:1.5px solid rgba(var(--fg),.28);
+  box-shadow:0 2px 8px rgba(var(--mmp-shadow-rgb),.35);transition:transform .12s,opacity .2s,box-shadow .2s}
 .cb:active{transform:scale(.92)}
 .cb svg{width:26px;height:26px;fill:currentColor}
 .cb#stop svg{width:20px;height:20px}
@@ -28,20 +28,18 @@ const C_STYLE = `
 .div{flex:none;width:1.5px;height:56%;margin:0 14px;border-radius:1px;background:rgba(var(--fg),.55)}
 .body{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center;cursor:pointer;touch-action:pan-y}
 .row{display:flex;align-items:baseline;justify-content:center;gap:10px;min-width:0}
-.name{min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.3)}
-.pct{flex:none;display:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.3)}
+.name{min-width:0;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(var(--mmp-shadow-rgb),.3)}
+.pct{flex:none;display:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(var(--mmp-shadow-rgb),.3)}
 .sl{position:relative;display:none;height:16px;margin-top:5px;touch-action:none}
 .rail{position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;border-radius:3px;background:rgba(var(--fg),.22);overflow:hidden}
 .fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:linear-gradient(90deg,rgba(var(--hi),.75),rgb(var(--hi)));box-shadow:0 0 8px rgba(var(--hi),.6)}
-.knob{position:absolute;top:50%;left:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.45);transition:transform .15s}
+.knob{position:absolute;top:50%;left:0;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--mmp-light);box-shadow:0 1px 5px rgba(var(--mmp-shadow-rgb),.45);transition:transform .15s}
 .drag .knob{transform:scale(1.15)}
 .pos .row{justify-content:space-between}
 .pos .pct,.pos .sl{display:block}
 .na{opacity:.5;pointer-events:none}
 @container (max-width:340px){.cb{width:38px;height:38px}.cb svg{width:22px;height:22px}.div{margin:0 10px}}
 `;
-
-const mixWhite = (rgb, k) => rgb.split(',').map((x) => Math.round(+x + (255 - +x) * k)).join(',');
 
 class MaestroCoverCard extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }
@@ -77,10 +75,10 @@ class MaestroCoverCard extends HTMLElement {
   getGridOptions() { return { columns: 6, rows: 1, min_columns: 4, min_rows: 1 }; }
 
   _build() {
-    const on = COLORS[this._config.open_color] || COLORS.blue;
-    const off = COLORS[this._config.closed_color] || COLORS.grey;
+    const on = paletteLook(this._config.open_color, true);
+    const off = paletteLook(this._config.closed_color, false);
     this.shadowRoot.innerHTML = `<style>${C_STYLE}</style>
-      <div class="cv" id="cv" style="container-type:inline-size;--on-bg:${on.bg};--off-bg:${off.bg};--glow:${on.glow};--hi:${mixWhite(on.glow, 0.55)};--fg-on:${on.fg};--fg-off:${off.fg};--fg:${off.fg}">
+      <div class="cv" id="cv" style="container-type:inline-size;${paletteVars(on.p)}--on-bg:${on.bg};--off-bg:${off.bg};--glow:${on.glow};--hi:${on.glow};--fg-on:${on.fg};--fg-off:${off.fg};--fg:${off.fg}">
         <div class="lvl" id="lvl"></div>
         <div class="btns">${btn('open')}${btn('stop')}${btn('close')}</div><div class="div"></div>
         <div class="body" id="body">
@@ -197,7 +195,7 @@ class MaestroCoverEditor extends HTMLElement {
       this._form.addEventListener('value-changed', (e) => this._changed(e.detail.value));
       this.appendChild(this._form);
     }
-    const colors = COLOR_NAMES.map((v) => ({ value: v, label: COLOR_LABELS[v] }));
+    const colors = THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] }));
     this._form.hass = this._hass;
     this._form.schema = [
       { name: 'entity', required: true, selector: { entity: { filter: [{ domain: 'cover' }] } } },
@@ -208,14 +206,14 @@ class MaestroCoverEditor extends HTMLElement {
       ] },
       { name: 'show_position', selector: { boolean: {} } },
     ];
-    this._form.data = { open_color: 'blue', closed_color: 'grey', show_position: true, ...this._config };
+    this._form.data = { open_color: DEFAULT_THEME, closed_color: DEFAULT_THEME, show_position: true, ...this._config };
   }
 
   _changed(v) {
     const out = { type: this._config.type };
     for (const [k, val] of Object.entries(v)) {
       if (k === 'type' || val === '' || val == null) continue;
-      if ((k === 'open_color' && val === 'blue') || (k === 'closed_color' && val === 'grey') || (k === 'show_position' && val === true)) continue;
+      if ((k === 'open_color' && val === DEFAULT_THEME) || (k === 'closed_color' && val === DEFAULT_THEME) || (k === 'show_position' && val === true)) continue;
       out[k] = val;
     }
     this._config = out;

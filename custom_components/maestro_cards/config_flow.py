@@ -10,12 +10,32 @@ from homeassistant.helpers import entity_registry as er, selector
 
 from .const import DOMAIN
 
-THEMES = ["blue", "dark", "light", "glass"]
-THERMOSTAT_THEMES = ["auto", *THEMES]
+THEMES = [
+    "night_sage",
+    "velvet_lilac",
+    "blue_hour",
+    "dusty_rose",
+    "warm_taupe",
+    "milk_sage",
+    "lilac_mist",
+    "cloud_blue",
+    "peach_veil",
+    "rose_milk",
+    "deep_lagoon",
+    "plum_haze",
+    "apricot_dusk",
+    "pistachio_cream",
+    "pearl_linen",
+]
+DEFAULT_THEME = "pearl_linen"
 POWER_DOMAINS = ["media_player", "switch", "input_boolean", "light"]
 
 
 UNAVAILABLE = ("unavailable", "unknown")
+
+
+def _theme(value: Any) -> str:
+    return value if value in THEMES else DEFAULT_THEME
 
 
 def _name(hass: HomeAssistant, entity_id: str, fallback: str | None = None) -> str:
@@ -82,11 +102,11 @@ class MaestroCardsOptionsFlow(OptionsFlow):
         default_t = [e for e in o.get("thermostats", []) if e in found_t] or [e for e in found_t if _available(self.hass, e)]
         schema = vol.Schema(
             {
-                vol.Optional("player_theme", default=o.get("player_theme", "blue")): selector.SelectSelector(
+                vol.Optional("player_theme", default=_theme(o.get("player_theme"))): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=THEMES, translation_key="theme", mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
-                vol.Optional("thermostat_theme", default=o.get("thermostat_theme", "auto")): selector.SelectSelector(
-                    selector.SelectSelectorConfig(options=THERMOSTAT_THEMES, translation_key="theme", mode=selector.SelectSelectorMode.DROPDOWN)
+                vol.Optional("thermostat_theme", default=_theme(o.get("thermostat_theme"))): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=THEMES, translation_key="theme", mode=selector.SelectSelectorMode.DROPDOWN)
                 ),
                 vol.Optional("thermostats", default=default_t): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=_options(self.hass, climates), multiple=True, mode=selector.SelectSelectorMode.LIST)

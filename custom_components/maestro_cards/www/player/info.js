@@ -1,5 +1,5 @@
 // Favorite button, track info panel and synced lyrics.
-import { esc } from '../core/maestro-core.js?v=1.5.3';
+import { esc } from '../core/maestro-core.js?v=1.6.0';
 
 export function parseLrc(lrc) {
   if (!lrc || typeof lrc !== 'string') return [];
@@ -25,7 +25,7 @@ export class InfoMixin {
       this._fav = null;
       if (uri && uri.includes('://') && this._maAvailable()) {
         const gen = this._gen;
-        this._favorite(undefined, uri).then((r) => { if (this._live(gen) && this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
+        this._favorite(undefined, uri).then((r) => { if (this._isCurrent(gen) && this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
       }
     }
     this._paintFavorite();
@@ -96,7 +96,7 @@ export class InfoMixin {
     const gen = this._gen;
     let info = null;
     try { info = await this._infoGet(); } catch (_) { info = null; }
-    if (!this._live(gen) || uri !== this._infoUri) return;
+    if (!this._isCurrent(gen) || uri !== this._infoUri) return;
     this._info = info || {};
     this._infoLoading = false;
     if (this._panel === 'info') this._renderInfo();

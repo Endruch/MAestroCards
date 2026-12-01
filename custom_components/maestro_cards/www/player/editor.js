@@ -1,6 +1,6 @@
 // Visual config editor of the card.
-import { THEME_NAMES, THEME_LABELS, resolveTheme } from '../core/maestro-core.js?v=1.5.3';
-import { TEXT, PROV, ALL_TABS, DEFAULTS, ICON_KEYS } from './const.js?v=1.5.3-a9bf7b24';
+import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme } from '../core/maestro-core.js?v=1.6.0';
+import { TEXT, PROV, ALL_TABS, DEFAULTS, ICON_KEYS } from './const.js?v=1.6.0-682ead9b';
 
 export const EDITOR_TEXT = {
   entity: 'Music Assistant player', show_power: 'Power button', power_entity: 'Entity for the power button',
@@ -12,7 +12,7 @@ export const EDITOR_TEXT = {
   h_dsp_inline: 'Shown under the player instead of behind the DSP button.',
   h_library_inline: 'Shown under the player instead of behind the library button.',
   h_queue_inline: 'A list of 5 rows under the player (and the library) instead of the Queue button in the library.',
-  theme: 'Color scheme', artwork: 'Artwork as background', custom_background: 'Background color', custom_accent: 'Buttons, sliders & spectrum color', custom_text: 'Text color',
+  theme: 'Color palette', artwork: 'Artwork as background',
   blur: 'Artwork blur', overlay: 'Overlay',
   source_tabs: 'Tabs', library_limit: 'Items per tab',
   provider_tabs: 'Add all Music Assistant sources automatically',
@@ -82,13 +82,6 @@ export class MaMiniPlayerCardEditor extends HTMLElement {
       ] },
       { type: 'expandable', name: 'g_look', flatten: true, icon: 'mdi:palette', schema: [
         { name: 'theme', selector: { select: { mode: 'dropdown', options: THEME_NAMES.map((v) => ({ value: v, label: THEME_LABELS[v] })) } } },
-        ...(this._data?.theme === 'custom' ? [
-          { type: 'grid', name: 'g_custom', flatten: true, schema: [
-            { name: 'custom_background', selector: { color_rgb: {} } },
-            { name: 'custom_accent', selector: { color_rgb: {} } },
-            { name: 'custom_text', selector: { color_rgb: {} } },
-          ] },
-        ] : []),
         { name: 'artwork', selector: { boolean: {} } },
         { name: 'blur', selector: { number: { min: 0, max: 40, step: 1, mode: 'slider', unit_of_measurement: 'px' } } },
         { name: 'overlay', selector: { number: { min: 0, max: 1, step: 0.05, mode: 'slider' } } },
@@ -133,11 +126,6 @@ export class MaMiniPlayerCardEditor extends HTMLElement {
     // one "Overlay" slider drives both the top and the bottom shade
     data.overlay = c.shade_top ?? c.shade?.[0] ?? c.shade_bottom ?? th.bottom;
     delete data.shade_top; delete data.shade_bottom; delete data.shade;
-    if (th.name === 'custom') {
-      data.custom_background ??= [28, 34, 51];
-      data.custom_accent ??= [255, 255, 255];
-      data.custom_text ??= th.fg.split(',').map(Number);
-    }
     this._data = data;
     this._form.hass = this._hass;
     this._form.schema = this._schema();
@@ -164,16 +152,9 @@ export class MaMiniPlayerCardEditor extends HTMLElement {
         continue;
       }
       if (k === 'show_power') { if (v) out.show_power = true; continue; }
-      if (k === 'theme') { if (v !== 'blue') out.theme = v; continue; }
-      if (k.startsWith('custom_') && value.theme !== 'custom') continue;
-
-      if (k === 'artwork' && value.theme !== resolveTheme(this._config).name && !(k in this._config)) continue;
-      if (k === 'artwork') {
-        const def = resolveTheme({ theme: value.theme, custom_background: value.custom_background, custom_accent: value.custom_accent, custom_text: value.custom_text });
-        const d = def.art;
-        if (v !== d) out[k] = v;
-        continue;
-      }
+      if (k === 'theme') { if (v !== DEFAULT_THEME) out.theme = v; continue; }
+      if (k.startsWith('custom_')) continue;
+      if (k === 'artwork') { if (v === false) out[k] = v; continue; }
       if (k === 'power_entity' && !value.show_power) continue;
       if (v === '' || v === undefined || v === null) continue;
       if (Array.isArray(v) && !v.length && k !== 'source_tabs') continue;
