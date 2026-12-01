@@ -41,6 +41,7 @@ export const TEXT = {
   othersPlaying: 'Music is playing in other rooms',
   unlink: 'Grouped with other players. Tap to leave the group',
   favorite: 'Mark/unmark as a favorite',
+  collapse: 'Collapse', expand: 'Expand', dsp: 'Equalizer',
   noPower: 'did not switch on',
   info: 'Track info', noInfo: 'No lyrics or descriptions for this track', lyrics: 'Lyrics', aboutArtist: 'Artist', aboutAlbum: 'Album', aboutTrack: 'Track',
   cantGroup: '{a} and {b} can\'t be grouped: Music Assistant only syncs players of the same type (e.g. AirPlay with AirPlay).',

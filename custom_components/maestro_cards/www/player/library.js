@@ -1,6 +1,6 @@
-// Library panel: tab wheel, MA sources, browsing, history.
+// Library panel: tab row, MA sources, browsing, history.
 import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.5.3';
-import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.5.3-80ed437e';
+import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.5.3-f310844e';
 
 export class LibraryMixin {
   // the library lives in the overlay panel, or right in the card ("library_inline", badge popup)
@@ -12,20 +12,17 @@ export class LibraryMixin {
     const t = this._t;
     const tabs = this._tabList();
     if (!tabs.includes(this._tab)) this._tab = tabs[0];
-    // left column: the queue button facing the search field, the tab wheel below it
     // with the queue shown under the library ("queue_inline") the library needs no queue button
     const qBtn = this._config.show_queue !== false && !this._config.queue_inline
       ? `<button class="qopen" id="qOpen" title="${esc(t.queue)}">${this._icon('queue', QUEUE_SVG)}<span class="qname">${esc(t.queue)}</span><span class="qcount" id="qCount">${this._queueLen || ''}</span></button>` : '';
     this._libPanel().innerHTML = `
-      <div class="lcol">${qBtn}
-        <div class="wheel" id="wheel"><div class="wpad"></div>${tabs.map((ty) => `<button class="wtab" data-tab="${esc(ty)}">${esc(this._tabLabel(ty))}</button>`).join('')}<div class="wpad"></div></div>
-      </div>
-      <div class="vline"></div>
       <div class="libcol">
-        <div class="lhead">
+        <div class="ltop" id="ltop">
           <label class="lsearch">${svg(SEARCH_P)}<input id="libSearch" type="search" placeholder="${esc(t.search)}" autocomplete="off" spellcheck="false"><button class="lclear" id="libClear" title="${esc(t.clear)}" hidden>${svg(CLOSE_P)}</button></label>
-          <div class="crumb" id="libCrumb" hidden><span class="crumb-name"></span><button class="btn xs crumb-back" title="${esc(t.back)}">${svg(BACK_P)}</button></div>
+          ${qBtn}
+          ${tabs.map((ty) => `<button class="wtab${ty === this._tab ? ' on' : ''}" data-tab="${esc(ty)}">${esc(this._tabLabel(ty))}</button>`).join('')}
         </div>
+        <div class="crumb" id="libCrumb" hidden><button class="btn xs crumb-back" title="${esc(t.back)}">${svg(BACK_P)}</button><span class="crumb-name"></span></div>
         <div class="tiles" id="libList"></div>
         ${qBtn ? '<div class="qlist" id="qList" hidden></div>' : ''}
         <div class="sfilt" id="libFilt" hidden></div>
@@ -33,65 +30,31 @@ export class LibraryMixin {
       </div>`;
     if (!this._config.library_inline) this._bindClose();
     this._bindSearch();
-    const wheel = this.shadowRoot.getElementById('wheel');
-    const items = [...wheel.querySelectorAll('.wtab')];
-    const paint = () => {
-      const half = Math.max(1, wheel.clientHeight / 2);
-      let best = null, bd = Infinity;
-      for (const el of items) {
-        const off = el.offsetTop + el.offsetHeight / 2 - wheel.scrollTop - wheel.clientHeight / 2;
-        // distance relative to half the wheel height: 0 = centre, 1 = edge
-        const n = clamp(off / half, -1, 1);
-        const an = Math.abs(n);
-        el.style.transform = `rotateX(${-n * 55}deg) scale(${1 - an * 0.18})`;
-        el.style.opacity = String(clamp(1 - an * 0.8, 0.15, 1));
-        if (Math.abs(off) < bd) { bd = Math.abs(off); best = el; }
-      }
-      items.forEach((el) => el.classList.toggle('on', el === best));
-      return best;
-    };
-    const center = (el, smooth) => wheel.scrollTo({ top: el.offsetTop - wheel.clientHeight / 2 + el.offsetHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
-    wheel.addEventListener('scroll', () => {
-      paint();
-      clearTimeout(this._wheelT);
-      this._wheelT = setTimeout(() => {
-        const b = paint();
-        // the user turning the wheel (not the wheel re-centring itself) leaves the queue
-        const leaveQueue = this._libQueue && this._wheelTouched;
-        this._wheelTouched = false;
-        if (leaveQueue) this._setLibQueue(false);
-        if (b && b.dataset.tab !== this._tab) { this._tab = b.dataset.tab; this._loadLib(this._tab); }
-      }, 180);
-    }, { passive: true });
-    for (const ev of ['wheel', 'touchstart', 'pointerdown']) wheel.addEventListener(ev, () => { this._wheelTouched = true; }, { passive: true });
+    const top = this.shadowRoot.getElementById('ltop');
+    const items = [...top.querySelectorAll('.wtab')];
+    const mark = () => items.forEach((el) => el.classList.toggle('on', el.dataset.tab === this._tab));
     items.forEach((el) => {
-      el.onclick = () => {
-        // a tap on the tab already in the centre does not scroll: leave the queue right away
-        if (this._libQueue && el.dataset.tab === this._tab) { this._setLibQueue(false); return; }
-        this._wheelTouched = true;
-        center(el, true);
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const leave = this._libQueue;
+        if (leave) this._setLibQueue(false);
+        if (el.dataset.tab === this._tab && leave) return;
+        this._tab = el.dataset.tab;
+        mark();
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        this._loadLib(this._tab);
       };
     });
+    top.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { top.scrollLeft += e.deltaY; e.preventDefault(); }
+    }, { passive: false });
     const qOpen = this.shadowRoot.getElementById('qOpen');
     if (qOpen) qOpen.onclick = (e) => { e.stopPropagation(); this._setLibQueue(!this._libQueue); };
     const list = this.shadowRoot.getElementById('libList');
     list.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { list.scrollLeft += e.deltaY; e.preventDefault(); }
     }, { passive: false });
-    // pads let the first and last tab reach the centre. They can only be measured while the wheel
-    // is visible, so it is laid out again whenever its size changes: hidden during a search
-    // (zero height) and shown again, panel rendered before the card was on screen, card resized
-    this._layoutWheel = () => {
-      if (!wheel.isConnected || !wheel.clientHeight) return;
-      const pad = Math.max(0, wheel.clientHeight / 2 - 17);
-      wheel.querySelectorAll('.wpad').forEach((x) => { x.style.height = `${pad}px`; });
-      const cur = items.find((x) => x.dataset.tab === this._tab);
-      if (cur) center(cur, false);
-      paint();
-    };
-    this._wheelRO?.disconnect();
-    this._wheelRO = new ResizeObserver(() => this._layoutWheel());
-    this._wheelRO.observe(wheel);
+    requestAnimationFrame(() => items.find((x) => x.dataset.tab === this._tab)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     this._loadLib(this._tab);
     if (this._libQueue && qOpen) this._setLibQueue(true);
     else this._libQueue = false;
@@ -177,8 +140,9 @@ export class LibraryMixin {
       back: () => { if (stack.length > 1) { stack.pop(); names.pop(); } this._loadBrowse(tab); },
     };
     this._crumb(stack.length > 1 ? names.slice(1).join(' / ') : null, nav.back);
+    const current = () => this._tab === tab && this._libOpen() && stack[stack.length - 1] === path;
     const show = (items) => {
-      if (this._tab !== tab || !this._libOpen()) return;
+      if (!current()) return;
       const shown = items.filter((x) => !(x.media_type === 'folder' && (x.name === '..' || !x.path)));
       // folders first, then the rest in Music Assistant's order
       shown.sort((a, b) => (b.media_type === 'folder') - (a.media_type === 'folder'));
@@ -201,11 +165,11 @@ export class LibraryMixin {
       show(items);
       if (pending && tries[key] <= 6) {
         setTimeout(() => {
-          if (this._tab === tab && this._libOpen() && stack[stack.length - 1] === path) this._loadBrowse(tab);
+          if (current()) this._loadBrowse(tab);
         }, 10000);
       }
     } catch (err) {
-      if (this._tab === tab) list.innerHTML = `<div class="msg">${t.error}<br><small>${esc(err?.message || err)}</small></div>`;
+      if (current()) list.innerHTML = `<div class="msg">${t.error}<br><small>${esc(err?.message || err)}</small></div>`;
     }
   }
 
@@ -297,14 +261,14 @@ export class LibraryMixin {
     }).join('');
     const tracks = items.filter((x) => x.media_type === 'track' && x.uri);
     const play = (data) => {
+      this._closeLib();
+      if (!data.start_item) { this._playMedia(data.media_id).catch((e) => this._notify(String(e?.message || e))); return; }
       const call = (d) => this._hass.callService('music_assistant', 'play_media', { entity_id: this._config.entity, enqueue: 'replace', ...d });
       // older Home Assistant versions do not know start_item: retry without it
       call(data).catch((e) => {
-        if (!data.start_item) { this._notify(String(e?.message || e)); return; }
         const { start_item, ...rest } = data;
         call(rest).catch((e2) => this._notify(String(e2?.message || e2)));
       });
-      this._closeLib();
     };
     list.querySelectorAll('.tile').forEach((el) => {
       const it = items[+el.dataset.i];
@@ -314,12 +278,11 @@ export class LibraryMixin {
       if (add) add.onclick = (e) => {
         e.stopPropagation();
         if (add.classList.contains('added')) return;
-        const data = { entity_id: this._config.entity, media_id: it.uri, enqueue: 'add' };
-        if (PLAY_TYPES.includes(it.media_type)) data.media_type = it.media_type;
-        this._hass.callService('music_assistant', 'play_media', data).then(() => {
+        this._playMedia(it.uri, 'add').then(() => {
           add.classList.add('added');
           add.title = this._t.added;
           add.innerHTML = svg(CHECK_P);
+          this._queueBurst();
         }).catch((err) => this._notify(String(err?.message || err)));
       };
       el.onclick = () => {

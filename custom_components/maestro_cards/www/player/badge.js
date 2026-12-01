@@ -1,9 +1,10 @@
 // Tiny pill player badge.
 import { P, svg, clamp, esc, THEME_NAMES, THEME_LABELS, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
-import { TAG, TEXT, hasMedia } from './const.js?v=1.5.3-80ed437e';
-import { BADGE_STYLE } from './styles.js?v=1.5.3-80ed437e';
-import { silencePlayer } from './power.js?v=1.5.3-80ed437e';
-import { MaestroPlayerCard } from './card.js?v=1.5.3-80ed437e';
+import { TAG, TEXT, hasMedia } from './const.js?v=1.5.3-f310844e';
+import { BADGE_STYLE } from './styles.js?v=1.5.3-f310844e';
+import { silencePlayer } from './power.js?v=1.5.3-f310844e';
+import { resumeOrRestart } from './ma.js?v=1.5.3-f310844e';
+import { MaestroPlayerCard } from './card.js?v=1.5.3-f310844e';
 
 export class MaMiniPlayerBadge extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }
@@ -114,7 +115,10 @@ export class MaMiniPlayerBadge extends HTMLElement {
     this._els = { b: $('b'), bg: $('bg'), img: $('img'), seek: $('seek'), fill: $('fill'), t: $('t'), a: $('a'), play: $('play'), next: $('next'), power: $('power') };
     this._cache = {};
     const call = (svc, data = {}, id = c.entity) => this._hass.callService('media_player', svc, { entity_id: id, ...data });
-    this._els.play.onclick = (e) => { e.stopPropagation(); call('media_play_pause'); };
+    this._els.play.onclick = (e) => {
+      e.stopPropagation();
+      resumeOrRestart(this._hass, c.entity).catch((err) => this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: String(err?.message || err) }, bubbles: true, composed: true })));
+    };
     this._els.next.onclick = (e) => { e.stopPropagation(); call('media_next_track'); };
     const open = () => {
       if (c.popup === false) this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: c.entity }, bubbles: true, composed: true }));

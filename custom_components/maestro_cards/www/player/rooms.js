@@ -1,7 +1,7 @@
 // Multiroom panel: grouping players, per-room volume.
 import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.5.3';
-import { hasMedia } from './const.js?v=1.5.3-80ed437e';
-import { silencePlayer, loadPowerMap } from './power.js?v=1.5.3-80ed437e';
+import { hasMedia } from './const.js?v=1.5.3-f310844e';
+import { silencePlayer, loadPowerMap } from './power.js?v=1.5.3-f310844e';
 
 export class RoomsMixin {
   // Music Assistant players (sorted, main first); recomputed only when the entity list changes

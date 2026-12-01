@@ -2,11 +2,12 @@
 // highlighted (a radio station shows the song it plays now), upcoming items below.
 // Tap a row to play it; upcoming items can be dragged and removed; tracks can be favorited.
 import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-80ed437e';
+import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-f310844e';
 
 const QUEUE_POLL = 10000; // ms, while the panel is open
 const QUEUE_BEFORE = 50; // played items shown above the current one (direct connection)
 const QUEUE_LIMIT = 300;
+const PLAYED_KEEP = 300;
 
 export class QueueMixin {
   // show / hide the queue in place of the library tiles
@@ -37,8 +38,7 @@ export class QueueMixin {
   _initQueueInline() {
     const host = this.shadowRoot.getElementById('queueInline');
     if (!host) return;
-    host.innerHTML = `<div class="qhead">${esc(this._t.queue)}<span class="qcount" id="qCount">${this._queueLen || ''}</span></div>
-      <div class="qlist" id="qList"><div class="msg">${this._t.loading}</div></div>`;
+    host.innerHTML = `<div class="qlist" id="qList"><div class="msg">${this._t.loading}</div></div>`;
     this._qScrolled = false;
     this._loadQueue();
     this._startQueuePoll();
@@ -46,7 +46,7 @@ export class QueueMixin {
 
   _queueShown() {
     if (!this.shadowRoot.getElementById('qList')) return false;
-    if (this._config.queue_inline) return !!this.shadowRoot.getElementById('queueInline');
+    if (this._config.queue_inline) return !!this.shadowRoot.getElementById('queueInline') && !this._secCollapsed?.queue;
     return this._libOpen() && this._libQueue;
   }
 
@@ -55,6 +55,11 @@ export class QueueMixin {
     if (!this._queueShown() || this._qDrag) return;
     clearTimeout(this._qChangeT);
     this._qChangeT = setTimeout(() => this._loadQueue(), 400);
+  }
+
+  _queueBurst() {
+    (this._qBurstT || []).forEach(clearTimeout);
+    this._qBurstT = [500, 2000, 4000, 8000, 15000].map((ms) => setTimeout(() => { if (this._queueShown() && !this._qDrag) this._loadQueue(); }, ms));
   }
 
   async _loadQueue() {
@@ -85,6 +90,10 @@ export class QueueMixin {
     const offset = Math.max(0, (current || 0) - QUEUE_BEFORE);
     const raw = (await ma.cmd('player_queues/items', { queue_id: queueId, limit: QUEUE_LIMIT, offset })) || [];
     const favs = await this._favoriteUris(ma, new Set(raw.map((qi) => qi.media_item?.media_type).filter(Boolean)));
+    const dynamic = !!queue?.is_dynamic;
+    const seen = ((this._qSeen ||= {})[queueId] ||= {});
+    const nowS = Date.now() / 1000;
+    const expires = (m) => /^pandora(--|$)/.test(String(m.provider || '')) || String(m.uri || '').startsWith('pandora://');
     const details = queue?.current_item?.streamdetails || {};
     const meta = details.stream_metadata || {};
     return {
@@ -95,9 +104,13 @@ export class QueueMixin {
       boundary,
       lowest: boundary != null ? boundary + 1 : current || 0,
       stream: meta.title || details.stream_title ? { title: meta.title || details.stream_title, artist: meta.artist, image: meta.image_url } : null,
+      dynamic,
+      now: nowS,
       items: raw.map((qi, pos) => {
         const m = qi.media_item || {};
+        const from = dynamic && expires(m) && m.uri ? (seen[m.uri] ||= nowS) : null;
         return {
+          ...(from ? { expires_at: from + 2700 } : {}),
           ...m,
           name: m.name || qi.name,
           image: this._maImage(m) || this._maImage(qi),
@@ -105,7 +118,7 @@ export class QueueMixin {
           index: offset + pos,
           duration: qi.duration || m.duration,
           // the queue keeps a copy of the item: its "favorite" flag goes stale, the library knows
-          favorite: !!m.favorite || favs.has(m.uri),
+          favorite: favs.loaded.has(m.media_type) ? favs.has(m.uri) : !!m.favorite,
           available: qi.available !== false,
           source: m.uri ? this._sourceOf(m, provs) : null,
         };
@@ -117,9 +130,12 @@ export class QueueMixin {
   async _favoriteUris(ma, types) {
     const lists = { track: 'tracks', radio: 'radios', album: 'albums', artist: 'artists', playlist: 'playlists', podcast: 'podcasts', audiobook: 'audiobooks' };
     const uris = new Set();
+    uris.loaded = new Set();
     await Promise.all([...types].filter((ty) => lists[ty]).map(async (ty) => {
-      const found = await ma.cmd(`music/${lists[ty]}/library_items`, { favorite: true, limit: 1000 }).catch(() => []);
-      for (const it of found || []) {
+      const found = await ma.cmd(`music/${lists[ty]}/library_items`, { favorite: true, limit: 1000 }).catch(() => null);
+      if (!found) return;
+      uris.loaded.add(ty);
+      for (const it of found) {
         if (it.uri) uris.add(it.uri);
         for (const m of it.provider_mappings || []) if (m.provider_instance && m.item_id != null) uris.add(`${m.provider_instance}://${ty}/${m.item_id}`);
       }
@@ -191,24 +207,36 @@ export class QueueMixin {
     const t = this._t;
     if (!q.items.length) { list.innerHTML = `<div class="msg">${t.queueEmpty}</div>`; return; }
     const keep = list.scrollTop;
+    const skew = Date.now() / 1000 - (q.now || Date.now() / 1000);
+    const serverNow = Date.now() / 1000 - skew;
+    const cur = q.current_index;
+    const endedAgo = (it) => {
+      if (it.ended_at) return serverNow - it.ended_at;
+      let s = 0;
+      for (const x of q.items) if (x.index > it.index && x.index < cur) s += +x.duration || 0;
+      const pos = this._qPos;
+      if (pos) s += pos.elapsed + (this._state()?.state === 'playing' ? (Date.now() - pos.at) / 1000 : 0);
+      return s;
+    };
     list.innerHTML = q.items.map((it, i) => {
       const st = this._qState(it);
+      if (st.past && endedAgo(it) > PLAYED_KEEP) return '';
+      if (q.dynamic && !st.current && (!it.available || (it.expires_at && serverNow > it.expires_at))) return '';
       const img = typeof it.image === 'string' ? it.image : it.image?.path;
       const who = (it.artists || []).map((x) => x.name).filter(Boolean).join(', ') || it.owner || it.album?.name || '';
       const kind = it.media_type && it.media_type !== 'track' ? (t.one[it.media_type] || '') : '';
       // the current radio station: what it plays right now, as MA reports it
       const now = st.current && it.media_type === 'radio' && q.stream
         ? [q.stream.artist, q.stream.title].filter(Boolean).join(' — ') : '';
-      // the list sits next to the tab wheel: the source goes into the second line, no pill
       const sub = now ? `♪ ${now}` : [kind, who, it.source?.name].filter(Boolean).join(' · ');
       const art = (st.current && it.media_type === 'radio' && q.stream?.image) || img;
-      const canFav = !!it.uri && it.uri.includes('://');
+      const canFav = !q.dynamic && !!it.uri && it.uri.includes('://');
       return `<div class="srow qrow${st.past ? ' past' : ''}${st.current ? ' cur' : ''}${it.available ? '' : ' na'}" data-i="${i}">
         <span class="q-grip" title="${esc(t.drag)}">${svg(GRIP_P)}</span>
         <div class="s-art" ${art ? `style="background-image:url('${esc(this._url(art))}')"` : ''}>${art ? '' : svg(P.note)}</div>
         <div class="s-text"><div class="s-name" title="${esc(it.name)}">${esc(it.name)}</div><div class="s-artist">${esc(sub)}</div></div>
         <span class="s-time">${it.duration ? fmt(it.duration) : ''}</span>
-        ${canFav ? `<button class="q-btn q-fav${it.favorite ? ' on' : ''}" title="${esc(t.favorite)}">${svg(it.favorite ? HEART_P : HEART_OUT_P)}</button>` : '<span class="q-btn off"></span>'}
+        ${canFav ? `<button class="q-btn q-fav${it.favorite ? ' on' : ''}" title="${esc(t.favorite)}">${svg(it.favorite ? HEART_P : HEART_OUT_P)}</button>` : q.dynamic ? '' : '<span class="q-btn off"></span>'}
         <button class="q-btn q-del" title="${esc(t.remove)}">${svg(CLOSE_P)}</button>
       </div>`;
     }).join('');

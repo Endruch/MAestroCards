@@ -186,23 +186,36 @@ export class DspMixin {
     ctx.strokeStyle = `rgba(${A},.85)`; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
   }
 
+  _applyDsp(dsp) {
+    this._dsp = dsp || {};
+    const peq = (this._dsp.filters || []).find((f) => f.type === 'parametric_eq');
+    const bands = peq?.bands || [];
+    this._eq.gains = EQ_FREQS.map((f) => {
+      const b = bands.find((x) => Math.abs(x.frequency - f) / f < 0.12);
+      return b ? clamp(Math.round(b.gain * 10) / 10, -EQ_MAX, EQ_MAX) : 0;
+    });
+    this._eq.preamp = clamp(Math.round((peq?.preamp || 0) * 10) / 10, -EQ_MAX, EQ_MAX);
+    this._eq.enabled = !!(this._dsp.enabled && (!peq || peq.enabled));
+    this._dspLoaded = true;
+    // what saving the loaded state would send: going back to it later is not a change
+    this._dspSig = JSON.stringify(this._dspConfig());
+  }
+
+  _peekDsp() {
+    if (this._dspPeeked || !this._els?.eqBtn || !this._maAvailable()) return;
+    this._dspPeeked = true;
+    this._dspGet().then((dsp) => {
+      if (this._panel === 'eq' || this._config.dsp_inline) return;
+      this._applyDsp(dsp);
+      this._update();
+    }).catch(() => setTimeout(() => { this._dspPeeked = false; }, 30000));
+  }
+
   async _loadDsp() {
     const t = this._t;
     this._eqStatus(t.connecting);
     try {
-      const dsp = await this._dspGet();
-      this._dsp = dsp || {};
-      const peq = (this._dsp.filters || []).find((f) => f.type === 'parametric_eq');
-      const bands = peq?.bands || [];
-      this._eq.gains = EQ_FREQS.map((f) => {
-        const b = bands.find((x) => Math.abs(x.frequency - f) / f < 0.12);
-        return b ? clamp(Math.round(b.gain * 10) / 10, -EQ_MAX, EQ_MAX) : 0;
-      });
-      this._eq.preamp = clamp(Math.round((peq?.preamp || 0) * 10) / 10, -EQ_MAX, EQ_MAX);
-      this._eq.enabled = !!(this._dsp.enabled && (!peq || peq.enabled));
-      this._dspLoaded = true;
-      // what saving the loaded state would send: going back to it later is not a change
-      this._dspSig = JSON.stringify(this._dspConfig());
+      this._applyDsp(await this._dspGet());
       this._eqStatus(this._name(this._config.entity));
       this._syncEq();
     } catch (e) {

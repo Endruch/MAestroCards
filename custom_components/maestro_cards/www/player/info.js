@@ -15,17 +15,25 @@ export function parseLrc(lrc) {
 
 export class InfoMixin {
   // favorite state of the playing item, read from Music Assistant on every track change
-  _watchFavorite(uri) {
+  _watchFavorite(playing) {
     const btn = this._els.fav;
     if (!btn) return;
+    this._favPlaying = playing;
+    const uri = playing && this._station ? this._station : playing;
     if (uri !== this._favUri) {
       this._favUri = uri;
       this._fav = null;
       if (uri && uri.includes('://') && this._maAvailable()) {
-        this._favorite().then((r) => { if (this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
+        this._favorite(undefined, uri).then((r) => { if (this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
       }
     }
     this._paintFavorite();
+  }
+
+  _setStation(uri) {
+    if (uri === (this._station || null)) return;
+    this._station = uri;
+    if (this._els?.fav) this._watchFavorite(this._favPlaying);
   }
 
   _paintFavorite() {
@@ -38,8 +46,9 @@ export class InfoMixin {
     if (this._fav == null) return;
     const want = !this._fav;
     this._fav = want; this._paintFavorite();
+    const uri = this._favUri;
     try {
-      await this._favorite(want);
+      await this._favorite(want, uri);
     } catch (e) {
       this._fav = !want; this._paintFavorite();
       this._notify(String(e?.message || e));

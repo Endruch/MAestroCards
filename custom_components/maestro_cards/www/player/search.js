@@ -1,7 +1,7 @@
 // Library search: everything from the chosen Music Assistant sources (tracks first, then artists,
-// albums…), shown in place of the tab wheel and tiles, with a row of source filters on top.
+// albums…), shown in place of the tiles, with a row of source filters on top.
 import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.5.3-80ed437e';
+import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.5.3-f310844e';
 
 const SEARCH_DELAY = 350; // ms after the last key press
 const SEARCH_LIMIT = 25; // tracks
@@ -9,6 +9,34 @@ const SEARCH_OTHERS = 8; // per group besides tracks
 // result groups in list order: Music Assistant response key -> media type
 const GROUPS = { tracks: 'track', artists: 'artist', albums: 'album', playlists: 'playlist', radio: 'radio', podcasts: 'podcast', audiobooks: 'audiobook' };
 const LIBRARY = 'library'; // Music Assistant's own library, a source of its own in the filter
+
+const words = (s) => String(s || '').toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+
+const searchFields = (o) => ({
+  name: String(o.name || '').toLowerCase(),
+  artists: (o.artists || []).map((a) => String(a?.name || '').toLowerCase()),
+  other: [String(o.album?.name || '').toLowerCase(), String(o.owner || '').toLowerCase()],
+});
+
+export function searchRank(o, query) {
+  const q = String(query || '').trim().toLowerCase();
+  const qw = words(q);
+  const { name, artists, other } = searchFields(o);
+  const main = [name, ...artists];
+  if (main.includes(q)) return 0;
+  if (main.some((f) => f.startsWith(q))) return 1;
+  const fields = [...main, ...other];
+  const have = fields.flatMap(words);
+  if (qw.length && qw.every((w) => have.some((h) => h.startsWith(w)))) return 2;
+  const joined = fields.join(' ');
+  if (qw.length && qw.every((w) => joined.includes(w))) return 3;
+  return null;
+}
+
+const twinKey = (o, type) => {
+  const { name, artists } = searchFields(o);
+  return `${o.media_type || type}|${name}|${artists[0] || ''}`;
+};
 
 export class SearchMixin {
   // wire the search field of a freshly rendered library panel; a query typed before the
@@ -197,7 +225,16 @@ export class SearchMixin {
     return Object.entries(GROUPS).flatMap(([key, type]) => {
       const seen = new Set();
       return (lists[key] || [])
-        .filter((o) => o?.uri && !seen.has(o.uri) && seen.add(o.uri))
+        .map((o, pos) => ({ o, pos, rank: o?.uri ? searchRank(o, query) : null }))
+        .filter(({ o, rank }) => {
+          if (rank == null || seen.has(o.uri)) return false;
+          const twin = twinKey(o, type);
+          if (seen.has(twin)) return false;
+          seen.add(o.uri); seen.add(twin);
+          return true;
+        })
+        .sort((a, b) => a.rank - b.rank || a.pos - b.pos)
+        .map(({ o }) => o)
         .slice(0, type === 'track' ? SEARCH_LIMIT : SEARCH_OTHERS)
         .map((o) => ({ ...o, media_type: o.media_type || type, image: this._maImage(o), source: this._sourceOf(o, provs) }));
     });
@@ -260,26 +297,20 @@ export class SearchMixin {
       add.onclick = (e) => {
         e.stopPropagation();
         if (!it.uri || add.classList.contains('added')) return;
-        this._enqueue(it, 'add').then(() => {
+        this._playMedia(it.uri, 'add').then(() => {
           this._added.add(it.uri);
           add.classList.add('added');
           add.title = t.added;
           add.innerHTML = svg(CHECK_P);
-        });
+          this._queueBurst();
+        }).catch((err) => this._notify(String(err?.message || err)));
       };
       row.querySelector('.s-play').onclick = (e) => {
         e.stopPropagation();
         if (!it.uri) return;
-        this._enqueue(it, 'play');
+        this._playMedia(it.uri).catch((err) => this._notify(String(err?.message || err)));
         this._closeLib();
       };
     });
-  }
-
-  // add: to the end of the queue; play: start now, the rest of the queue stays
-  _enqueue(it, enqueue) {
-    return this._hass.callService('music_assistant', 'play_media', {
-      entity_id: this._config.entity, media_id: it.uri, media_type: it.media_type || 'track', enqueue,
-    }).catch((e) => { this._notify(String(e?.message || e)); throw e; });
   }
 }

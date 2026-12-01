@@ -23,7 +23,7 @@ export class MAClient {
         if (!ready && m.server_id) {
           ready = true;
           if (this.token) {
-            try { await this.send('auth', { token: this.token }); } catch (e) { reject(e); return; }
+            try { await this.send('auth', { token: this.token }); } catch (e) { this._p = null; reject(e); try { ws.close(); } catch (_) {} return; }
           }
           resolve(this);
           return;
@@ -37,6 +37,8 @@ export class MAClient {
       };
       ws.onerror = () => { if (!ready) { this._p = null; reject(new Error(`Cannot connect to ${wsUrl}`)); } };
       ws.onclose = () => {
+        if (!ready) reject(new Error(`Cannot connect to ${wsUrl}`));
+        if (this.ws !== ws) return;
         this._p = null;
         for (const p of this.pending.values()) p.reject(new Error('Connection closed'));
         this.pending.clear();
@@ -53,6 +55,18 @@ export class MAClient {
     });
   }
   async cmd(command, args) { await this.connect(); return this.send(command, args); }
+}
+
+export async function resumeOrRestart(hass, entity) {
+  const was = hass.states[entity]?.state;
+  try {
+    await hass.callWS({ type: 'call_service', domain: 'media_player', service: 'media_play_pause', service_data: { entity_id: entity } });
+  } catch (err) {
+    if (was === 'playing' || !hass.config?.components?.includes('maestro_cards')) throw err;
+    const q = await hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: entity }).catch(() => null);
+    if (!q?.station) throw err;
+    await hass.callWS({ type: 'maestro_cards/player/play', entity_id: entity, media: q.station });
+  }
 }
 
 export class MaMixin {
@@ -76,7 +90,18 @@ export class MaMixin {
       elapsed: +q.elapsed_time,
       at: upd ? upd * 1000 : Date.now(),
     };
+    const station = this._companion() ? q?.station || null
+      : (q?.is_dynamic && (q.sources || []).find((x) => x?.uri && ['radio', 'playlist'].includes(x.media_type))?.uri) || null;
+    this._setStation(station);
     return !!q?.is_dynamic;
+  }
+
+  async _playMedia(media, option) {
+    if (this._companion()) {
+      return this._hass.callWS({ type: 'maestro_cards/player/play', entity_id: this._config.entity, media, ...(option ? { option } : {}) });
+    }
+    const ma = this._maClient();
+    return ma.cmd('player_queues/play_media', { queue_id: await this._maPlayerId(ma), media, ...(option ? { option } : {}) });
   }
 
   _maClient() {
