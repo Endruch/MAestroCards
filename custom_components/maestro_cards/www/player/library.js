@@ -1,11 +1,11 @@
 // Library panel: tab wheel, MA sources, browsing, history.
 import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.5.3';
-import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.5.3-35cdbec4';
+import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.5.3-80ed437e';
 
 export class LibraryMixin {
   // the library lives in the overlay panel, or right in the card ("library_inline", badge popup)
   _libPanel() { return (this._config.library_inline && this.shadowRoot.getElementById('libInline')) || this._els.panel; }
-  _libOpen() { return (!!this._config.library_inline && !!this.shadowRoot.getElementById('libInline')) || this._libOpen(); }
+  _libOpen() { return (!!this._config.library_inline && !!this.shadowRoot.getElementById('libInline')) || this._panel === 'src'; }
   _closeLib() { if (!this._config.library_inline) this._togglePanel('src'); }
 
   _renderSources() {

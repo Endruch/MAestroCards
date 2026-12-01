@@ -1,16 +1,16 @@
 // MAestro Player card: config, layout, playback state, panels.
 import { P, svg, clamp, esc, STYLE_BASE, STYLE_MQ, resolveTheme, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
-import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.5.3-35cdbec4';
-import { PLAYER_STYLE } from './styles.js?v=1.5.3-35cdbec4';
-import { MaMixin } from './ma.js?v=1.5.3-35cdbec4';
-import { PowerMixin } from './power.js?v=1.5.3-35cdbec4';
-import { WaveMixin } from './wave.js?v=1.5.3-35cdbec4';
-import { InfoMixin } from './info.js?v=1.5.3-35cdbec4';
-import { LibraryMixin } from './library.js?v=1.5.3-35cdbec4';
-import { QueueMixin } from './queue.js?v=1.5.3-35cdbec4';
-import { SearchMixin } from './search.js?v=1.5.3-35cdbec4';
-import { RoomsMixin } from './rooms.js?v=1.5.3-35cdbec4';
-import { EQ_FREQS, DspMixin } from './dsp.js?v=1.5.3-35cdbec4';
+import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.5.3-80ed437e';
+import { PLAYER_STYLE } from './styles.js?v=1.5.3-80ed437e';
+import { MaMixin } from './ma.js?v=1.5.3-80ed437e';
+import { PowerMixin } from './power.js?v=1.5.3-80ed437e';
+import { WaveMixin } from './wave.js?v=1.5.3-80ed437e';
+import { InfoMixin } from './info.js?v=1.5.3-80ed437e';
+import { LibraryMixin } from './library.js?v=1.5.3-80ed437e';
+import { QueueMixin } from './queue.js?v=1.5.3-80ed437e';
+import { SearchMixin } from './search.js?v=1.5.3-80ed437e';
+import { RoomsMixin } from './rooms.js?v=1.5.3-80ed437e';
+import { EQ_FREQS, DspMixin } from './dsp.js?v=1.5.3-80ed437e';
 
 export class MaestroPlayerCard extends HTMLElement {
   constructor() {

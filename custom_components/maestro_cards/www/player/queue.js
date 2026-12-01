@@ -2,7 +2,7 @@
 // highlighted (a radio station shows the song it plays now), upcoming items below.
 // Tap a row to play it; upcoming items can be dragged and removed; tracks can be favorited.
 import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-35cdbec4';
+import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-80ed437e';
 
 const QUEUE_POLL = 10000; // ms, while the panel is open
 const QUEUE_BEFORE = 50; // played items shown above the current one (direct connection)
