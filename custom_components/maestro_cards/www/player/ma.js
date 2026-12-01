@@ -79,11 +79,14 @@ export class MaMixin {
   }
 
   async _queueIsDynamic(queueId) {
+    const gen = this._gen;
     const q = this._companion()
       ? await this._hass.callWS({ type: 'maestro_cards/player/queue/get', entity_id: this._config.entity })
       : await this._maClient().cmd('player_queues/get', { queue_id: queueId });
+    const source = this._companion() ? q?.source : await this._sourceNameDirect(q);
+    if (!this._live(gen)) return this._dynamic;
     this._queueLen = +q?.items || 0;
-    this._setSourceName(this._companion() ? q?.source : await this._sourceNameDirect(q));
+    this._setSourceName(source);
     const upd = +q?.elapsed_time_last_updated || 0;
     this._qPos = q?.elapsed_time == null ? null : {
       uri: this._state()?.attributes.media_content_id,

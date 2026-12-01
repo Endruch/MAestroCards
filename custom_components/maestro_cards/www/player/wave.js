@@ -13,9 +13,10 @@ export class WaveMixin {
   }
 
   async _loadWave(key, tries) {
+    const gen = this._gen;
     let bins = null;
     try { bins = (await this._waveGet())?.bins; } catch (_) { bins = null; }
-    if (key !== this._waveKey) return;
+    if (!this._live(gen) || key !== this._waveKey) return;
     if (bins?.length) { this._setWave(bins); return; }
     // MA analyses a track while it plays: ask again a few times
     if (tries < 8) this._waveT = setTimeout(() => this._loadWave(key, tries + 1), 15000);

@@ -1,16 +1,16 @@
 // MAestro Player card: config, layout, playback state, panels.
 import { P, svg, clamp, esc, STYLE_BASE, STYLE_MQ, resolveTheme, loadSettings, withSettings } from '../core/maestro-core.js?v=1.5.3';
-import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.5.3-f310844e';
-import { PLAYER_STYLE } from './styles.js?v=1.5.3-f310844e';
-import { MaMixin, resumeOrRestart } from './ma.js?v=1.5.3-f310844e';
-import { PowerMixin } from './power.js?v=1.5.3-f310844e';
-import { WaveMixin } from './wave.js?v=1.5.3-f310844e';
-import { InfoMixin } from './info.js?v=1.5.3-f310844e';
-import { LibraryMixin } from './library.js?v=1.5.3-f310844e';
-import { QueueMixin } from './queue.js?v=1.5.3-f310844e';
-import { SearchMixin } from './search.js?v=1.5.3-f310844e';
-import { RoomsMixin } from './rooms.js?v=1.5.3-f310844e';
-import { EQ_FREQS, DspMixin } from './dsp.js?v=1.5.3-f310844e';
+import { TAG, SPEAKERS_SVG, LIBRARY_SVG, EQ_SVG, TEXT, maSvg, hasMedia, fmt, DEFAULTS } from './const.js?v=1.5.3-a9bf7b24';
+import { PLAYER_STYLE } from './styles.js?v=1.5.3-a9bf7b24';
+import { MaMixin, resumeOrRestart } from './ma.js?v=1.5.3-a9bf7b24';
+import { PowerMixin } from './power.js?v=1.5.3-a9bf7b24';
+import { WaveMixin } from './wave.js?v=1.5.3-a9bf7b24';
+import { InfoMixin } from './info.js?v=1.5.3-a9bf7b24';
+import { LibraryMixin } from './library.js?v=1.5.3-a9bf7b24';
+import { QueueMixin } from './queue.js?v=1.5.3-a9bf7b24';
+import { SearchMixin } from './search.js?v=1.5.3-a9bf7b24';
+import { RoomsMixin } from './rooms.js?v=1.5.3-a9bf7b24';
+import { EQ_FREQS, DspMixin } from './dsp.js?v=1.5.3-a9bf7b24';
 
 export class MaestroPlayerCard extends HTMLElement {
   constructor() {
@@ -50,13 +50,33 @@ export class MaestroPlayerCard extends HTMLElement {
       if (config.shade_top === undefined) this._config.shade_top = config.shade[0];
       if (config.shade_bottom === undefined) this._config.shade_bottom = config.shade[1];
     }
-    this._ma = null;
-    this._maPid = null;
+    const key = ['entity', 'ma_url', 'ma_token', 'ma_player_id', 'ma_addon', 'config_entry_id'].map((k) => this._config[k] ?? '').join('|');
+    if (key !== this._playerKey) { this._playerKey = key; this._resetPlayerState(); }
     this._dspLoaded = false;
     this._dspPeeked = false;
     this._build();
     if (this._hass) { this._update(); this._initInlineDsp(); this._peekDsp(); }
   }
+
+  _resetPlayerState() {
+    this._gen = (this._gen || 0) + 1;
+    for (const k of ['_waveT', '_infoT', '_dynT', '_dyn2T', '_qtT', '_qChangeT', '_saveT', '_searchT']) clearTimeout(this[k]);
+    (this._qBurstT || []).forEach(clearTimeout);
+    clearInterval(this._qPoll);
+    clearInterval(this._ingressKeep);
+    try { this._ma?.ws?.close(); } catch (_) {}
+    Object.assign(this, {
+      _ma: null, _maPid: null, _entry: null, _ingressPath: null, _saveT: null,
+      _libCache: {}, _browseStack: {}, _browseNames: {}, _syncTries: {}, _searchCache: {}, _srcList: null, _provAll: null, _providers: undefined, _added: new Set(),
+      _queue: null, _queueLen: 0, _qSeen: {}, _qPos: null, _qTok: (this._qTok || 0) + 1, _searchTok: (this._searchTok || 0) + 1,
+      _station: null, _favUri: undefined, _fav: null, _favPlaying: null,
+      _info: null, _infoUri: null, _infoLoading: false,
+      _dsp: null, _dspSig: null, _eq: { enabled: true, preamp: 0, gains: EQ_FREQS.map(() => 0) },
+      _dynKey: null, _dynamic: false, _waveKey: null, _candMemo: null,
+    });
+  }
+
+  _live(gen) { return gen === this._gen; }
 
   // DSP shown under the player (badge popup): draw it as soon as the card is built
   _initInlineDsp() {

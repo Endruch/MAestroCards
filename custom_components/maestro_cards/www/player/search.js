@@ -1,7 +1,7 @@
 // Library search: everything from the chosen Music Assistant sources (tracks first, then artists,
 // albums…), shown in place of the tiles, with a row of source filters on top.
 import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.5.3-f310844e';
+import { CLOSE_P, PLUS_P, CHECK_P, fmt } from './const.js?v=1.5.3-a9bf7b24';
 
 const SEARCH_DELAY = 350; // ms after the last key press
 const SEARCH_LIMIT = 25; // tracks
@@ -35,7 +35,7 @@ export function searchRank(o, query) {
 
 const twinKey = (o, type) => {
   const { name, artists } = searchFields(o);
-  return `${o.media_type || type}|${name}|${artists[0] || ''}`;
+  return artists[0] ? `${o.media_type || type}|${name}|${artists[0]}` : null;
 };
 
 export class SearchMixin {
@@ -229,8 +229,9 @@ export class SearchMixin {
         .filter(({ o, rank }) => {
           if (rank == null || seen.has(o.uri)) return false;
           const twin = twinKey(o, type);
-          if (seen.has(twin)) return false;
-          seen.add(o.uri); seen.add(twin);
+          if (twin && seen.has(twin)) return false;
+          seen.add(o.uri);
+          if (twin) seen.add(twin);
           return true;
         })
         .sort((a, b) => a.rank - b.rank || a.pos - b.pos)

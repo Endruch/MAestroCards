@@ -2,7 +2,7 @@
 // highlighted (a radio station shows the song it plays now), upcoming items below.
 // Tap a row to play it; upcoming items can be dragged and removed; tracks can be favorited.
 import { P, svg, esc } from '../core/maestro-core.js?v=1.5.3';
-import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-f310844e';
+import { CLOSE_P, GRIP_P, HEART_P, HEART_OUT_P, fmt } from './const.js?v=1.5.3-a9bf7b24';
 
 const QUEUE_POLL = 10000; // ms, while the panel is open
 const QUEUE_BEFORE = 50; // played items shown above the current one (direct connection)
@@ -325,12 +325,13 @@ export class QueueMixin {
       row.removeEventListener('pointermove', move);
       row.removeEventListener('pointerup', up);
       row.removeEventListener('pointercancel', up);
-      const shift = to - from;
+      const target = to !== from ? this._queue.items[+rows[to].dataset.i] : null;
+      const shift = target ? target.index - it.index : 0;
       if (shift) {
         const items = this._queue.items;
-        const at = items.indexOf(it);
-        items.splice(at, 1);
-        items.splice(at + shift, 0, it);
+        items.splice(items.indexOf(it), 1);
+        const t = items.indexOf(target);
+        items.splice(shift > 0 ? t + 1 : t, 0, it);
         items.forEach((x, i) => { x.index = this._queue.offset + i; });
       }
       this._qDrag = false;

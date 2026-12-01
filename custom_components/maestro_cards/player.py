@@ -605,9 +605,9 @@ def _search_rank(obj: dict[str, Any], query: str) -> int | None:
     return None
 
 
-def _twin_key(obj: dict[str, Any]) -> tuple[str, str, str]:
+def _twin_key(obj: dict[str, Any]) -> tuple[str, str, str] | None:
     name, artists, _other = _search_fields(obj)
-    return (str(_val(obj.get("media_type")) or ""), name, artists[0] if artists else "")
+    return (str(_val(obj.get("media_type")) or ""), name, artists[0]) if artists and artists[0] else None
 
 
 def _matching_artists(artists: Any, query: str, count: int = 2) -> list[dict[str, Any]]:
@@ -661,9 +661,11 @@ async def ws_search(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
                 if rank is None:
                     continue
                 twin = _twin_key(obj)
-                if twin in seen:
+                if twin is not None and twin in seen:
                     continue
-                seen.update((obj["uri"], twin))
+                seen.add(obj["uri"])
+                if twin is not None:
+                    seen.add(twin)
                 ranked.append((rank, pos, obj))
             ranked.sort(key=lambda r: (r[0], r[1]))
             for _rank, _pos, obj in ranked[: limit if key == "tracks" else _SEARCH_OTHERS]:

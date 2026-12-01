@@ -24,7 +24,8 @@ export class InfoMixin {
       this._favUri = uri;
       this._fav = null;
       if (uri && uri.includes('://') && this._maAvailable()) {
-        this._favorite(undefined, uri).then((r) => { if (this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
+        const gen = this._gen;
+        this._favorite(undefined, uri).then((r) => { if (this._live(gen) && this._favUri === uri) { this._fav = !!r?.favorite; this._paintFavorite(); } }).catch(() => {});
       }
     }
     this._paintFavorite();
@@ -92,9 +93,10 @@ export class InfoMixin {
   }
 
   async _loadInfo(uri) {
+    const gen = this._gen;
     let info = null;
     try { info = await this._infoGet(); } catch (_) { info = null; }
-    if (uri !== this._infoUri) return;
+    if (!this._live(gen) || uri !== this._infoUri) return;
     this._info = info || {};
     this._infoLoading = false;
     if (this._panel === 'info') this._renderInfo();

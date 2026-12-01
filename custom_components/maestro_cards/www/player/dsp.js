@@ -204,8 +204,9 @@ export class DspMixin {
   _peekDsp() {
     if (this._dspPeeked || !this._els?.eqBtn || !this._maAvailable()) return;
     this._dspPeeked = true;
+    const gen = this._gen;
     this._dspGet().then((dsp) => {
-      if (this._panel === 'eq' || this._config.dsp_inline) return;
+      if (!this._live(gen) || this._panel === 'eq' || this._config.dsp_inline) return;
       this._applyDsp(dsp);
       this._update();
     }).catch(() => setTimeout(() => { this._dspPeeked = false; }, 30000));
@@ -214,12 +215,15 @@ export class DspMixin {
   async _loadDsp() {
     const t = this._t;
     this._eqStatus(t.connecting);
+    const gen = this._gen;
     try {
-      this._applyDsp(await this._dspGet());
+      const dsp = await this._dspGet();
+      if (!this._live(gen)) return;
+      this._applyDsp(dsp);
       this._eqStatus(this._name(this._config.entity));
       this._syncEq();
     } catch (e) {
-      this._eqStatus(`${t.error}: ${e?.message || e}`);
+      if (this._live(gen)) this._eqStatus(`${t.error}: ${e?.message || e}`);
     }
   }
 
