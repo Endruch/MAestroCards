@@ -1,6 +1,6 @@
 // Library panel: tab row, MA sources, browsing, history.
-import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.6.0';
-import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.6.0-682ead9b';
+import { P, svg, clamp, esc } from '../core/maestro-core.js?v=1.6.2';
+import { SEARCH_P, CLOSE_P, PLUS_P, CHECK_P, QUEUE_SVG, FOLDER_P, BACK_P, PLAY_TYPES, PROV, TABS } from './const.js?v=1.6.2-682ead9b';
 
 export class LibraryMixin {
   // the library lives in the overlay panel, or right in the card ("library_inline", badge popup)

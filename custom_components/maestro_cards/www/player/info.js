@@ -1,5 +1,5 @@
 // Favorite button, track info panel and synced lyrics.
-import { esc } from '../core/maestro-core.js?v=1.6.0';
+import { esc } from '../core/maestro-core.js?v=1.6.2';
 
 export function parseLrc(lrc) {
   if (!lrc || typeof lrc !== 'string') return [];

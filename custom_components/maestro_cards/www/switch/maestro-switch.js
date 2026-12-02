@@ -1,4 +1,4 @@
-import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.0';
+import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.2';
 
 const TOGGLE = ['switch', 'light', 'fan', 'input_boolean', 'automation', 'siren', 'humidifier', 'group', 'climate', 'media_player', 'vacuum', 'cover', 'valve', 'lock', 'water_heater'];
 const PRESS = { script: ['script', 'turn_on'], scene: ['scene', 'turn_on'], button: ['button', 'press'], input_button: ['input_button', 'press'] };

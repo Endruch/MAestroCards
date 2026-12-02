@@ -1,5 +1,5 @@
 // CSS of the player card and the badge.
-import { DEFAULT_VARS } from '../core/maestro-core.js?v=1.6.0';
+import { DEFAULT_VARS } from '../core/maestro-core.js?v=1.6.2';
 
 export const PLAYER_STYLE = `
 .meta{margin-top:10px;min-width:0;position:relative;z-index:1}

@@ -1,4 +1,4 @@
-import { clamp, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.0';
+import { clamp, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.2';
 
 const ICONS = {
   open: 'M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z',

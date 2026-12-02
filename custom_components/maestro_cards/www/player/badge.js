@@ -1,10 +1,10 @@
 // Tiny pill player badge.
-import { P, svg, clamp, esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.0';
-import { TAG, TEXT, hasMedia } from './const.js?v=1.6.0-682ead9b';
-import { BADGE_STYLE } from './styles.js?v=1.6.0-682ead9b';
-import { silencePlayer } from './power.js?v=1.6.0-682ead9b';
-import { resumeOrRestart } from './ma.js?v=1.6.0-682ead9b';
-import { MaestroPlayerCard } from './card.js?v=1.6.0-682ead9b';
+import { P, svg, clamp, esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme, openPopup, loadSettings, withSettings } from '../core/maestro-core.js?v=1.6.2';
+import { TAG, TEXT, hasMedia } from './const.js?v=1.6.2-682ead9b';
+import { BADGE_STYLE } from './styles.js?v=1.6.2-682ead9b';
+import { silencePlayer } from './power.js?v=1.6.2-682ead9b';
+import { resumeOrRestart } from './ma.js?v=1.6.2-682ead9b';
+import { MaestroPlayerCard } from './card.js?v=1.6.2-682ead9b';
 
 export class MaMiniPlayerBadge extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }); }

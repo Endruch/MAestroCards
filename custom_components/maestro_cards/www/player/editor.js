@@ -1,6 +1,6 @@
 // Visual config editor of the card.
-import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme } from '../core/maestro-core.js?v=1.6.0';
-import { TEXT, PROV, ALL_TABS, DEFAULTS, ICON_KEYS } from './const.js?v=1.6.0-682ead9b';
+import { THEME_NAMES, THEME_LABELS, DEFAULT_THEME, resolveTheme } from '../core/maestro-core.js?v=1.6.2';
+import { TEXT, PROV, ALL_TABS, DEFAULTS, ICON_KEYS } from './const.js?v=1.6.2-682ead9b';
 
 export const EDITOR_TEXT = {
   entity: 'Music Assistant player', show_power: 'Power button', power_entity: 'Entity for the power button',

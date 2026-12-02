@@ -1,4 +1,4 @@
-import { esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, hexRgb, paletteOf, paletteVars } from '../core/maestro-core.js?v=1.6.0';
+import { esc, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, hexRgb, paletteOf, paletteVars } from '../core/maestro-core.js?v=1.6.2';
 
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg>';
 const statusRgb = (p, status) => hexRgb(p.x[{ warn: 'sand', bad: 'peach' }[status] || 'mint']);

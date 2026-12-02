@@ -1,4 +1,4 @@
-import { P, svg, clamp, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.0';
+import { P, svg, clamp, THEME_NAMES, THEME_LABELS, DEFAULT_THEME, paletteLook, paletteVars } from '../core/maestro-core.js?v=1.6.2';
 
 const D_STYLE = `
 :host{display:block}

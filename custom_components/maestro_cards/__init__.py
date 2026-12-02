@@ -18,6 +18,7 @@ from homeassistant.helpers.typing import ConfigType
 from .config_flow import ma_players, thermostats
 from .const import DOMAIN
 from .player import async_register_player
+from .thermostat import async_register_thermostat
 from .wled import async_register_wled
 
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
@@ -41,6 +42,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await _register_frontend(hass)
     async_register_player(hass)
     async_register_wled(hass)
+    async_register_thermostat(hass)
     return True
 
 
@@ -48,6 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _register_frontend(hass)
     async_register_player(hass)
     async_register_wled(hass)
+    async_register_thermostat(hass)
     await _ensure_loader(hass, True)
     # tell open dashboards when the settings change, so cards update without a reload
     entry.async_on_unload(entry.add_update_listener(_settings_updated))

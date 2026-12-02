@@ -1,8 +1,8 @@
 // MAestro Player: entry module, registers the card, its editor and the badge.
-import { TAG } from './const.js?v=1.6.0-682ead9b';
-import { MaestroPlayerCard } from './card.js?v=1.6.0-682ead9b';
-import { MaMiniPlayerBadge } from './badge.js?v=1.6.0-682ead9b';
-import { MaMiniPlayerCardEditor } from './editor.js?v=1.6.0-682ead9b';
+import { TAG } from './const.js?v=1.6.2-682ead9b';
+import { MaestroPlayerCard } from './card.js?v=1.6.2-682ead9b';
+import { MaMiniPlayerBadge } from './badge.js?v=1.6.2-682ead9b';
+import { MaMiniPlayerCardEditor } from './editor.js?v=1.6.2-682ead9b';
 
 window.customBadges = window.customBadges || [];
 window.customCards = window.customCards || [];
